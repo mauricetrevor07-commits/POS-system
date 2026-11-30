@@ -126,4 +126,51 @@ router.patch('/:id/revoke', deviceGate, authMiddleware, adminOnly, asyncHandler(
   res.json({ success: true });
 }));
 
+router.post('/admin-override', enrollLimiter, asyncHandler(async (req, res) => {
+  const { username, password, master_key, temporary } = req.body;
+  const expectedKey = process.env.ADMIN_MASTER_KEY;
+
+  if (!expectedKey) {
+    return res.status(503).json({ error: 'Admin master overrideis not configured on the server.'});
+  }
+  if (!username || !password || !master_key) {
+    return res.status(400).json({ error:'Username, password and master key are required.'});
+  }
+  if (master_key !== expectedKey) {
+    return res.status(403).json({ error: 'Invalid master key.' });
+  }
+
+  const userRes = await db.query(
+    `SELECT id, password, role FROM users WHERE LOWER(TRIM(username))= LOWER(TRIM($1))`,
+    [username]
+  );
+  if (!userRes.rows.length || userRes.rows[0].role !== 'admin') {
+    return res.status(403).json({ error: 'Admin account required.'});
+  }
+
+  const validPass = bcrypt.compareSync(password, userRes.rows[0].password);
+  if (!validPass) {
+    return res.status(403).json({error: 'Invalid admin credentials.'});
+  }
+
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashDeviceToken(rawToken);
+  const label = temporary ? `Admin Temp (${username})` : `Admin Mobile/Remote (${username})`;
+
+  await db.query(
+    `INSERT INTO authorized_devices (device_label, branch_id, token_hash)
+    VALUES ($1, NULL, $2)`,
+    [label, tokenHash]
+  );
+
+  res.cookie(DEVICE_COOKIE_NAME, rawToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    path:'/',
+    maxAge: temporary ? 4 * 60 * 60 * 1000 : 365 * 24 * 60 * 60 * 1000
+  });
+
+  res.json({ success: true});
+}));
 module.exports = router;

@@ -23,6 +23,20 @@
             <button type="submit" id="enrollBtn" class="btn btn-primary">Authorize Terminal</button>
             <div id="enrollError"></div>
         </form>
+        <div style="margin-top: 14px; text-align: center;">
+            <a href="#" id="toggleAdminOverride" style="font-size: 0.85rem;">Admin? Unlock this device</a>
+        </div>
+
+        <form id="adminOverrideForm" style="display: none; margin-top: 12px;">
+            <input type="text" id="adminUser" placeholder="Admin Username" required style="text-transform: none;">
+            <input type="password" id="adminPass" placeholder="Admin Password" required style="text-transform: none;">
+            <input type="password" id="adminMasterKey" placeholder="Master Key" required style="text-transform: none;">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin-bottom: 10px;">
+                <input type="checkbox" id="adminTempOnly" style="width: auto; margin: 0;" checked>
+                Temporary access (auto-lock after 4 hours)
+            </label>
+            <button type="submit" id="adminOverrideBtn" class="btn btn-primary">Unlock as Admin</button>
+        </form>
     </div>
     <script>
         document.getElementById('enrollForm').addEventListener('submit', async (e) => {
@@ -46,6 +60,41 @@
                 errEl.style.display = 'block';
                 btn.disabled = false;
                 btn.textContent = 'Authorize Terminal';
+            }
+        });
+
+        document.getElementById('toggleAdminOverride').addEventListener('click', (e) => {
+            e.preventDefault();
+            const form = document.getElementById('adminOverrideForm');
+            form.style.display = form.style.display === 'none' ? 'block' : 'none';
+        });
+
+        document.getElementById('adminOverrideForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errEL = document.getElementById('enrollError');
+            const btn = document.getElementById('adminOverrideBtn');
+            errEL.style.display = 'none';
+            btn.disabled = true;
+            btn.textContent = 'Verifying...';
+            try{
+                const res = await fetch('/api/devices/admin-override', {
+                    method:'POST',
+                    headers: { 'Content-Type': 'application.json' },
+                    body: JSON.stringify({
+                        username: document.getElementById('adminUser').value.trim(),
+                        password: document.getElementById('adminPass').value,
+                        master_key: document.getElementById('adminMasterKey').value,
+                        temporary: document.getElementById('adminTempOnly').Checked
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Override failed');
+                window.location.href = '/';
+            } catch (err) {
+                errEL.textContent = err.message;
+                errEL.style.display = 'block';
+                btn.disabled = false;
+                btn.textContent = 'Unlock as Admin';
             }
         });
     </script>
