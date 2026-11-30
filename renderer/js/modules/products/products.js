@@ -32,7 +32,7 @@ const Products = {
       this.categories = Array.isArray(catRes) ? catRes : [];
 
       if (this.viewMode === 'inventory') {
-        productsInventory.render(this.products, this.categories);
+        ProductsInventory.render(this.products, this.categories);
       } else {
         ProductsMatrix.render(this.products, this.categories);
       }
