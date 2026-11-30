@@ -1,4 +1,4 @@
-const Products = {
+const ProductsMatrix = {
   products: [],
   matrixCategory: 'all',
   categories: [],

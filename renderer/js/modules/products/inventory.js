@@ -1,4 +1,4 @@
-const Products = {
+const ProductsInventory = {
   allProducts: [],
   filteredProducts: [],
   categories: [],
@@ -271,3 +271,5 @@ const Products = {
     }
   },
 };
+
+window.ProductsInventory = ProductsInventory;
