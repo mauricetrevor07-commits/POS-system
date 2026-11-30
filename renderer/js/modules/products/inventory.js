@@ -1,23 +1,47 @@
-const ProductsInventory = {
+const Products = {
   allProducts: [],
   filteredProducts: [],
+  categories: [],
 
   render(products, categories) {
     this.allProducts = products;
+    this.categories = categories;
     this.filteredProducts = products;
-    this.attachFilters(categories);
-    this.renderTable();
+    this.populateCategoryFilter();
+    this.applyFilters();
+    this.attachFilters();
   },
 
-  attachFilters(categories) {
+  populateCategoryFilter() {
     const select = document.getElementById('prodCatFilter');
-    if (select) {
-        select.innerHTML = '<option value="all">All Categories</option>' +
-            categories.map(c => `<option value="${Utils.escapeHtml(c.name)}">${Utils.escapeHtml(c.name)}</option>`).join('');
+    if (!select) return;
+    const currentVal = select.value || 'all';
+    const names = new Set(this.categories.map(c => c.name));
+    this.allProducts.forEach(p => {if (p.category) names.add(p.category); });
 
-            select.addEventListener('change', () => this.applyFilters());
-            document.getElementById('prodSearchInput')?.addEventListener('input', () => this.applyFilters());
-    }
+    select.innerHTML = '<option value="all">All Categories</option>' +
+    Array.from(names).sort().map(n => `<option value="${Utils.escapeHtml(n)}">${Utils.escapeHtml(n)}</option>`).join(' ');
+    select.value = currentVal;
+  },
+
+  attachFilters() {
+    const filters = ['prodSearchInput', 'prodCatFilter', 'prodStockFilter'];
+    filters.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        const newEl = el.cloneNode(true);
+        el.parentNode.replaceChild(newEl, el);
+        newEl.addEventListener('input', () => this.applyFilters());
+        newEl.addEventListener('change', () => this.applyFilters());
+      }
+    });
+  },
+
+  formatAttributesSummary(attrs) {
+    if (!attrs || typeof attrs !== 'object') return '';
+    const entries = Object.entries(attrs).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '');
+    if (!entries.length) return '';
+    return entries.map(([, v]) => `${Utils.escapeHtml(String(v))}`).join(' &bull; ');
   },
 
   applyFilters() {
@@ -25,9 +49,7 @@ const ProductsInventory = {
     const cat = document.getElementById('prodCatFilter')?.value || 'all';
     const stock = document.getElementById('prodStockFilter')?.value || 'all';
 
-    const safeProducts = Array.isArray(this.products) ? this.products : [];
-
-    this.filteredProducts = safeProducts.filter(p => {
+    this.filteredProducts = this.allProducts.filter(p => {
       const pCat = p.category || '';
       const pName = (p.name || '').toLowerCase();
       
@@ -48,10 +70,9 @@ const ProductsInventory = {
       return true;
   });
 
-  this.renderInventoryTable();
+  this.renderTable();
 },
-
-  renderInventoryTable() {
+  renderTable() {
     const badge = document.getElementById('prodCountBadge');
     if (badge) badge.textContent = `${this.filteredProducts.length} of ${this.products.length} items`;
 
@@ -150,5 +171,103 @@ const ProductsInventory = {
         <button class="btn btn-primary" id="btnSaveProduct">Save Product</button>
       `
     });
+
+    const renderAttrFields = (catName, existingAttrs = {}) => {
+      const box = document.getElementById('dynamicAttributesContainer');
+      const cat = this.categories.find(c => c.name.toLowerCase() === (catName || '').toLowerCase());
+      const schema = cat?.attributes_schema || [];
+
+      if (!schema.length) {
+        box.innerHTML = '';
+        box.style.display = 'none';
+        return;
+      }
+
+      box.style.display = 'grid';
+      box.innerHTML = schema.map(field => {
+        const val = existingAttrs[field.key] ?? '';
+        return `
+        <div class="form-group" style="margin-bottom:0;">
+        <label class="form-label" style="font-size:0.8rem;">${Utils.escapeHtml(field.label)}</label>
+        <input type="${field.type === 'number' ? 'number' : 'text'}"
+          step="any"
+          class="form-control dynamic-attr-input"
+          data-attr-key="${Utils.escapeHtml(field.key)}"
+          value="${Utils.escapeHtml(String(val))}" />
+        </div>
+        `;
+      }).join('');
+    };
+
+    const catSelect = document.getElementById('prodCategory');
+    renderAttrFields(catSelect.value, product?.attributes || {});
+    catSelect.addEventListener('change', () => renderAttrFields(catSelect.value, {}));
+
+    document.getElementById('btnSaveProduct').addEventListener('click', async (e) => {
+      const btn = e.target;
+      btn.innerHTML = '<span class="spinner"></span> Saving...';
+      btn.disabled = true;
+
+      const category = document.getElementById('prodCategory').value;
+      const attributes = {};
+      const attrValues = [];
+      document.querySelectorAll('.dynamic-attr-input').forEach(inp => {
+        const key = inp.dataset.attrKey;
+        const val = inp.value.trim();
+        if (val !== '') {
+          attributes[key] = inp.type === 'number' ? parseFloat(val) : val;
+          attrValues.push(val);
+        } 
+      });
+
+      let name = document.getElementById('prodName').value.trim();
+      if (!name && attrValues.length) {
+        name = `${category} (${attrValues.join(' / ')})`;
+      }
+
+      const data = {
+        name,
+        category,
+        attributes,
+        price: parseFloat(document.getElementById('prodPrice').value),
+        wholesale_price: parseFloat(document.getElementById('prodWholesalePrice').value) || null,
+        distributor_price: parseFloat(document.getElementById('prodDistributorPrice').value) || null,
+        stock: parseFloat(document.getElementById('prodStock').value) || 0,
+        barcode: document.getElementById('prodBarcode').value.trim()
+      };
+
+      if (!data.name || isNaN(data.price)) {
+        Utils.toast('Product Name (or specs) and Retail Price are required', 'warning');
+        btn.innerHTML = 'Save Product';
+        btn.disabled = false;
+        return;
+      }
+
+      try {
+        if (product) {
+          await DB._fetch(`/api/products/${product.id}`, { method: 'PUT', body: JSON.stringify(data) });
+        } else {
+          await DB._fetch('/api/products', { method: 'POST', body: JSON.stringify(data) });
+        }
+        document.querySelector('.modal-overlay').remove();
+        Utils.toast('Product saved!', 'success');
+        this.loadList();
+      } catch (err) {
+        Utils.toast(err.message, 'danger');
+        btn.innerHTML = 'Save Product';
+        btn.disabled = false;
+      }
+    });
   },
-}
+
+  async deleteProduct(id) {
+    if (!confirm('Are you sure you want to delete this product?')) return;
+    try {
+      await DB._fetch(`/api/products/${id}`, { method: 'DELETE' });
+      Utils.toast('Product deleted', 'success');
+      this.loadList();
+    } catch (e) {
+      Utils.toast(e.message, 'danger');
+    }
+  },
+};

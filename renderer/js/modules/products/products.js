@@ -14,7 +14,7 @@ const Products = {
       container.innerHTML = await response.text();
 
       this.attachGlobalEvents();
-      await this.loadList();
+      await this.loadData();
 
     } catch (error) {
       console.error(error);
@@ -54,7 +54,8 @@ const Products = {
     this.viewMode = mode;
     document.getElementById('inventoryViewContainer').classList.toggle('hidden', mode !== 'inventory');
     document.getElementById('matrixViewCOntainer').classList.toggle('hidden', mode !== 'matrix');
-    document.getElementById('btnViewInventory').className = mode === 'matrix' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
+    document.getElementById('btnViewInventory').className = mode === 'inventory' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
+    document.getElementById('btnViewMatrix').className = mode === 'matrix' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
 
     this.loadData();
   }

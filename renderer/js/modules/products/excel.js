@@ -23,6 +23,8 @@ const ProductsExcel = {
   },
 
   openImportModal() {
+    let parsedRows = [];
+
     Utils.showModal({
       title: 'Import Stock',
       content: `
@@ -46,7 +48,7 @@ const ProductsExcel = {
         const workbook = XLSX.read(data, { type: 'array' });
         const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
         
-        this.parsedImportRows = [];
+        parsedRows = [];
         let previewHTML = '<table class="data-table"><thead><tr><th>Product</th><th>+ Adding</th></tr></thead><tbody>';
         
         rows.forEach(r => {
@@ -65,7 +67,7 @@ const ProductsExcel = {
         previewHTML += '</tbody></table>';
         document.getElementById('importPreview').innerHTML = previewHTML;
         
-        if (this.parsedImportRows.length > 0) {
+        if (parsedRows.length > 0) {
           const btn = document.getElementById('btnApplyImport');
           btn.style.display = 'inline-flex';
           btn.textContent = `Apply to ${this.parsedImportRows.length} Products`;
@@ -78,11 +80,11 @@ const ProductsExcel = {
       try {
         await DB._fetch('/api/products/import-stock', {
           method: 'POST',
-          body: JSON.stringify({ items: this.parsedImportRows })
+          body: JSON.stringify({ items: this.parsedRows })
         });
         document.querySelector('.modal-overlay').remove();
         Utils.toast('Stock imported successfully!', 'success');
-        this.loadList();
+        Products.loadData();
       } catch (err) {
         Utils.toast(err.message, 'danger');
       }

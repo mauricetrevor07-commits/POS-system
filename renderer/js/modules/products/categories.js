@@ -1,5 +1,5 @@
 const ProductsCategories = {
-  openCategoryModal() {
+  openModal() {
     Utils.showModal({
       title : 'Manage Product Categories & Parameters',
       content: `
