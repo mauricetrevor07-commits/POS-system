@@ -79,12 +79,12 @@
             try{
                 const res = await fetch('/api/devices/admin-override', {
                     method:'POST',
-                    headers: { 'Content-Type': 'application.json' },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         username: document.getElementById('adminUser').value.trim(),
                         password: document.getElementById('adminPass').value,
                         master_key: document.getElementById('adminMasterKey').value,
-                        temporary: document.getElementById('adminTempOnly').Checked
+                        temporary: document.getElementById('adminTempOnly').checked
                     })
                 });
                 const data = await res.json();
