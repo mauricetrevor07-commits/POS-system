@@ -14,7 +14,7 @@ const ProductsCategories = {
       <div style="margin-top:14px;">
         <strong>Existing Categories:</strong>
         <ul style="margin-top:6px; padding-left:0; list-style:none; font-size:0.85rem;">
-          ${Products.categories.length ? Products.categories.map(c => `
+          ${(Products.categories || []).length ? (Products.categories || []).map(c => `
             <li style="display:flex; justify-content:space-between; align-items:center;gap:8px; padding:6px 0; border-bottom:1px solid var(--border);">
               <span>
               <strong>${Utils.escapeHtml(c.name)}</strong>:

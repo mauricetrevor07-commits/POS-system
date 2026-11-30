@@ -1,6 +1,6 @@
 const ProductsExcel = {
   exportTemplate() {
-    if (!Products.products.length) return Utils.toast('No products available', 'warning');
+    if (!Products.products || !Products.products.length) return Utils.toast('No products available', 'warning');
     
     const data = this.products.map(p => ({
       'Product ID': p.id,

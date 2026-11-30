@@ -74,7 +74,7 @@ const ProductsInventory = {
 },
   renderTable() {
     const badge = document.getElementById('prodCountBadge');
-    if (badge) badge.textContent = `${this.filteredProducts.length} of ${this.products.length} items`;
+    if (badge) badge.textContent = `${(this.filteredProducts || []).length} of ${(this.allProducts || []).length} items`;
 
     const tbody = document.getElementById('productListBody');
     if (!tbody) return;
