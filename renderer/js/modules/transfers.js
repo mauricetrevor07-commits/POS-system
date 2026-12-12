@@ -369,31 +369,8 @@
   printVoucher(id) {
     const t = this.transfers.find(item => item.id === id);
     if (!t) return Utils.toast('Transfer details not found', 'danger');
+    Utils.printHTML(Utils.generateTransferNoteHTML(t, 2), `Transfer_${t.id.slice(0, 8)}`);
+  },
 
-    // Assuming Utils has a generateTransferNoteHTML function
-    const html = Utils.generateTransferNoteHTML(t, 2);
-    const win = window.open('', '_blank');
-    if (!win) return Utils.toast('Please allow popups to print voucher', 'warning');
-    
-    win.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Transfer Voucher - ${t.id.slice(0,8)}</title>
-          <style>
-            body { font-family: system-ui, sans-serif; padding: 20px; }
-            .text-center { text-align: center; }
-            .text-right { text-align: right; }
-          </style>
-        </head>
-        <body>
-          ${html}
-          <script>window.onload = function() { window.print(); };<\/script>
-        </body>
-      </html>
-    `);
-    win.document.close();
-  }
-};
-
+}
 window.Transfers = Transfers;
