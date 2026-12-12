@@ -165,6 +165,16 @@ async function init() {
     )
   `);
 
+  await query(`
+    CREATE TABLE IF NOT EXISTS customer_prices (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    custom_price REAL NOT NULL,
+    UNIQUE (customer_id, product_id)
+    )
+    `);
+
   // ── Sales ─────────────────────────────
   await query(`
     CREATE TABLE IF NOT EXISTS sales (

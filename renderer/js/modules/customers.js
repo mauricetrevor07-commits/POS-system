@@ -40,7 +40,7 @@ const Customers = {
       this.allCustomers = await DB._fetch('/api/customers');
       this.filter();
     } catch (e) {
-      document.getElementById('customersList').innerHTML = '<tr><td colspan="6" class="text-center" style="padding:20px; color:var(--danger);">Failed to load customers: ${e.message}</td></tr>';
+      document.getElementById('customersTableBody').innerHTML = `<tr><td colspan="6" class="text-center" style="padding:20px; color:var(--danger);">Failed to load customers: ${e.message}</td></tr>`;
     }
   },
 
@@ -67,7 +67,7 @@ const Customers = {
     if (!tbody) return;
 
     if (customers.length === 0) {
-      tbody.innerHTML = '<tr><td> colspan="6" class="text-center" style="padding:24px; color:var(--text-muted);">No customers found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding:24px; color:var(--text-muted);">No customers found.</td></tr>';
       return;
     }
 
@@ -76,7 +76,7 @@ const Customers = {
     tbody.innerHTML = customers.map(c => {
       const kraDisplay = c.kra_pin
         ? `<code style="font-size:0.9rem; font-weight:600; color:var(--text-main);">${Utils.escapeHtml(c.kra_pin)}</code>`
-        : '<span class="text-muted"">None</span>';
+        : '<span class="text-muted">None</span>';
 
       const cType = (c.customer_type || 'retailer').toLowerCase();
       let typeBadge = '<span class="badge badge-neutral">Retailer</span>';
@@ -101,7 +101,7 @@ const Customers = {
             <button class="btn btn-sm btn-outline" data-action="edit" data-id="${c.id}"><i class="bi bi-pencil"></i></button>
             <button class="btn btn-sm btn-outline" data-action="prices" data-id="${c.id}"><i class="bi bi-tag"></i></button>
             ${isAdmin ? `
-              <button class="btn btn-sm btn-danger" data-action="delete" data-id="${c.id}" data-name="${Utils.escapeHtml(c.name)}"><i class="bi bi-trash"></i></button
+              <button class="btn btn-sm btn-danger" data-action="delete" data-id="${c.id}" data-name="${Utils.escapeHtml(c.name)}"><i class="bi bi-trash"></i></button>
             ` : ''}
             </div>
           </td>
@@ -154,7 +154,7 @@ const Customers = {
 
         <div class="form-group">
           <label class="form-label"> KRA Tax PIN </label>
-          <input id="custKraPin" class="form-control" value="${Utils.escapeHtml(customer?.kra_pin || '')} />
+          <input id="custKraPin" class="form-control" value="${Utils.escapeHtml(customer?.kra_pin || '')}" />
         </div>
       </div>
     `,
@@ -212,7 +212,7 @@ const Customers = {
     try {
     const [products, prices] = await Promise.all([
       DB._fetch('/api/products'),
-      DB._fetch(`/api/customer-prices/${customerId}`)
+      DB._fetch(`/api/customers/customer-prices/${customerId}`)
     ]);
 
     const priceMap = {};
@@ -249,7 +249,7 @@ const Customers = {
     });
 
     document.getElementById('btnCancelPrices')?.addEventListener('click', close);
-    document.getElementById('btnSavePrices').addEventListener('click', async () => {
+    document.getElementById('btnSavePrices').addEventListener('click', async (e) => {
       const btn = e.target;
       btn.innerHTML = '<span class="spinner"></span> Saving...';
       btn.disabled = true;
@@ -262,7 +262,7 @@ const Customers = {
 
       try {
       for (const u of updates) {
-        await DB._fetch('/api/customer-prices', { method: 'POST', body: JSON.stringify(u) });
+        await DB._fetch('/api/customers/customer-prices', { method: 'POST', body: JSON.stringify(u) });
       }
       Utils.toast('Customer pricing updated', 'success');
       close();
@@ -290,7 +290,7 @@ const Customers = {
       `,
       footer: `
         <button class="btn btn-secondary" id="btnCancelDelete">Cancel</button>
-        <button class="btn btn-danger" id="confirmDelete"><i class="bi bi-trash"></i> Delete Customer</button>
+        <button class="btn btn-danger" id="btnConfirmDelete"><i class="bi bi-trash"></i> Delete Customer</button>
       `
     });
 
@@ -301,7 +301,7 @@ const Customers = {
       btn.disabled = true;
 
       try {
-        await DB.fetch(`/api/customers/${id}`, { method:'DELETE' });
+        await DB._fetch(`/api/customers/${id}`, { method:'DELETE' });
         Utils.toast('Customer deleted', 'success');
         close();
         this.loadList();

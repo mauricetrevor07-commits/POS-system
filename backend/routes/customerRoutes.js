@@ -16,7 +16,7 @@ router.post('/', authMiddleware, asyncHandler(async (req, res) => {
     const id = randomUUID();
     await db.query(
         `INSERT INTO customers (id, name, contact_person, phone, email, address, customer_type, kra_pin )
-        VALUES ($1,$2.$3,$4,$5,$6,$7,$8)`,
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
         [id, name, contact_person || null, phone || null, email || null, address || null, customer_type || 'retailer', kra_pin || null]
     );
     res.status(201).json({ id, ...req.body });
