@@ -35,7 +35,7 @@ router.get('/branch', auth, async (req, res) => {
     const bRes = await db.query('SELECT * FROM branches WHERE id =$1', [activeBranchId]);
     const branchInfo = bRes.rows.length ? bRes.rows[0] : {id: activeBranchId, name: `Branch ${activeBranchId}`};
 
-    let whatsapp = process.env.ADMIN_WHATSAPP_NUMBER || '+254700000000';
+    let whatsapp = process.env.ADMIN_WHATSAPP_NUMBER || '+254722341025';
     try {
       const waSetting = await db.query("SELECT value FROM settings WHERE key = 'admin_whatsapp_number' ");
       if (waSetting.rows.length > 0) whatsapp = waSetting.rows[0].value;

@@ -9,7 +9,7 @@ const Utils = {
   companyPrintHeaderHTML: `
     <div id="companyPrintHeader" style="display:none; text-align:center; border-bottom:2px solid #000; margin-bottom:10px;">
       <h2>AUTOPAK INTERNATIONAL</h2>
-      <p>KPCU Godowns – along Komarocks Road- Off Kangundo Road. P.O Box 42298 – 00100, Nairobi | Tel: +254 700 000 000</p>
+      <p>KPCU Godowns – along Komarocks Road- Off Kangundo Road. P.O Box 42298 – 00100, Nairobi | Tel: +254 722341025</p>
     </div>
   `,
 

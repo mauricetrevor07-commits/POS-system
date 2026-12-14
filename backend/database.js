@@ -80,8 +80,8 @@ async function init() {
 
   const branchCount = await query("SELECT COUNT(*)::int FROM branches");
   if (branchCount.rows[0].count === 0) {
-    await query("INSERT INTO branches (id, name, code, location, phone) VALUES (1, 'Nairobi Branch (KPCU Godowns)', 'NRB-01', 'KPCU Godowns – along Komarocks Road- Off Kangundo Road, Nairobi', '+254700000000') ON CONFLICT (id) DO NOTHING");
-    await query("INSERT INTO branches (id, name, code, location, phone) VALUES (2, 'Branch 2', 'BR-02', 'Branch 2 Location', '+254700000001') ON CONFLICT (id) DO NOTHING");
+    await query("INSERT INTO branches (id, name, code, location, phone) VALUES (1, 'Nairobi Branch (KPCU Godowns)', 'NRB-01', 'KPCU Godowns – along Komarocks Road- Off Kangundo Road, Nairobi', '+254722341025') ON CONFLICT (id) DO NOTHING");
+    await query("INSERT INTO branches (id, name, code, location, phone) VALUES (2, 'Branch 2', 'BR-02', 'Branch 2 Location', '+254722341025') ON CONFLICT (id) DO NOTHING");
   }
 
   // ── Users ────────────────────────────
@@ -112,7 +112,7 @@ async function init() {
   `);
   const setting = await query("SELECT value FROM settings WHERE key = 'admin_whatsapp_number'");
   if (setting.rows.length === 0) {
-    await query("INSERT INTO settings (key, value) VALUES ('admin_whatsapp_number', $1)", [process.env.DEFAULT_WHATSAPP || '+254700000000']);
+    await query("INSERT INTO settings (key, value) VALUES ('admin_whatsapp_number', $1)", [process.env.DEFAULT_WHATSAPP || '+254722341025']);
   }
   const ipSetting = await query("SELECT value FROM settings WHERE key = 'ip_restriction_enabled'");
   if (ipSetting.rows.length === 0) {
