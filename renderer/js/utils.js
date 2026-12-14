@@ -2,9 +2,9 @@ const Utils = {
   company: {
     name: 'AUTOPAK INTERNATIONAL',
     address: 'KPCU Godowns – along Komarocks Road- Off Kangundo Road. P.O Box 42298 – 00100, Nairobi',
-    phone: '+254 700 000 000',
+    phone: '+254 722341025',
     email: 'info@autopak.co.ke',
-    pin: 'YOUR_REAL_KRA_PIN'
+    pin: ''
   },
   companyPrintHeaderHTML: `
     <div id="companyPrintHeader" style="display:none; text-align:center; border-bottom:2px solid #000; margin-bottom:10px;">

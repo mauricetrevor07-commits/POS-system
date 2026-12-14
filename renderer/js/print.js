@@ -32,6 +32,7 @@ const PrintDocs = {
       .doc-container { border: none; padding: 0; width: 100%; max-width: 100%; }
       .page-break { page-break-after: always; break-after: page; height: 0; }
     }
+    @page { size: A4; margin: 12mm; }
   `,
 
   getCompanyHeaderHTML(includePin = true) {
