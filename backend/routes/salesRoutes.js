@@ -31,12 +31,31 @@ router.post('/', authMiddleware, async (req, res) => {
 
     const saleBranchId = req.user.role === 'staff' ? (req.user.branch_id || 1) : (parseInt(branch_id) || req.user.branch_id || 1);
     const finalCustomerId = (customer_id && customer_id.trim() !== '') ? customer_id : null;
-    const finalVatRate = parseFloat(vat_rate) || 0.16;
+    const finalVatRate = vat_rate !== undefined && vat_rate !== null ? parseFloat(vat_rate) : 0.16;
     const isCash = paymentMethod === 'cash';
     const paymentStatus = isCash ? 'approved' : 'pending_payment';
 
     let subtotal = 0;
     const evaluatedItems = [];
+
+    // dupilcate transaction code check
+    const cleanRef = payment_reference ? payment_reference.trim().toUpperCase() : null;
+    if (cleanRef && !['N/A', 'CASH', 'NONE'].includes(cleanRef)) {
+      const dupRef = await client.query(
+        `SELECT id FROM sales
+        WHERE UPPER(TRIM(payment_reference)) = $1
+          AND payment_status <> 'rejected'
+          AND status <> 'cancelled'
+        LIMIT 1`
+        [cleanRef]
+      );
+      if (dupRef.rows.length > 0) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: `Transaction code "${cleanRef} has already been used on Sale #${dupRef.rows[0].id.slice(0, 8).toupperCase()}.`
+        });
+      }
+    }
 
     // 2. Loop Items, Lock Rows, Calculate Prices
     for (const item of items) {
@@ -88,9 +107,9 @@ router.post('/', authMiddleware, async (req, res) => {
 
     // 4. Insert Sale
     await client.query(
-      `INSERT INTO sales (id, idempotency_key, branch_id, customer_id, subtotal, vat_rate, vat_amount, total, paymentMethod, payment_reference, credit_terms, due_date, payment_status, status, created_by)
+      `INSERT INTO sales (id, idempotency_key, branch_id, customer_id, subtotal, vat_rate, vat_amount, total, paymentMethod, cleanRef, credit_terms, due_date, payment_status, status, created_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'completed',$14)`,
-      [saleId, idempotency_key, saleBranchId, finalCustomerId, subtotal, finalVatRate, vatAmount, total, paymentMethod, payment_reference, credit_terms || null, due_date || null, paymentStatus, req.user.username]
+      [saleId, idempotency_key, saleBranchId, finalCustomerId, subtotal, finalVatRate, vatAmount, total, paymentMethod, cleanRef, credit_terms || null, due_date || null, paymentStatus, req.user.username]
     );
 
     // 5. Insert Sale Items & Deduct Stock (Only if Cash)
@@ -115,9 +134,11 @@ router.post('/', authMiddleware, async (req, res) => {
     res.status(201).json({ id: saleId, total, payment_status: paymentStatus, message: isCash ? 'Cash sale completed' : 'Sale pending approval' });
 
   } catch (err) {
-    await client.query('ROLLBACK');
-    console.error("🔥 SALE ERROR:", err.message); 
-    res.status(500).json({ error: err.message }); 
+    if (err.code === '23505' && err.constraint === 'idx_unique_payment_reference') {
+      res.status(409).json({ error: `Transaction code "${cleanRef}" has already been used.` });
+    } else {
+      res.status(500).json({ error: err.message });
+    }
   } finally {
     client.release();
   }
