@@ -216,6 +216,8 @@ function handleNavClick(e) {
   // Close sidebar on mobile after clicking
   if (window.innerWidth <= 768) {
     window.toggleSidebar();
+  } else {
+    e.currentTarget.blur();
   }
   loadPage(page);
 }
@@ -239,6 +241,7 @@ async function loadPage(page) {
   document.querySelectorAll('.nav-item a').forEach(a => a.classList.remove('active'));
   const activeLink = document.querySelector(`[data-page="${page}"]`);
   if (activeLink) activeLink.classList.add('active');
+  document.body.classList.toggle('pos-focus-mode', page === 'pos');
 
   // Route to Module
   try {

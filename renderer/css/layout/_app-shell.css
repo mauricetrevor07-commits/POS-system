@@ -112,6 +112,53 @@
   background-color: var(--bg-body);
 }
 
+
+/* hover sidebar on pos page */
+@media (min-width: 769px) {
+  body.pos-focus-mode .sidebar {
+    padding: 0;
+  }
+
+  body.pos-focus-mode .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    width: var(--sidebar-width, 260px);
+    transform: translateX(calc(-100% + 14px));
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.14);
+    z-index: 1000;
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  body.pos-focus-mode .sidebar:hover,
+  body.pos-focus-mode .sidebar:focus-within {
+    transform: translateX(0);
+  }
+
+  /* pull  tab indicator*/
+  body.pos-focus-mode .sidebar::after {
+    content: '>';
+    position: absolute;
+    top:50%;
+    right: 2px;
+    transform: translateY(-50%);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--primary);
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  body.pos-focus-mode .sidebar:hover::after {
+    opacity: 0;
+  }
+
+  .mobile-cart-btn,
+  .mobile-close-cart {
+    display: none !important;
+  }
+}
 /* ── Mobile Responsiveness ────────────── */
 @media (max-width: 768px) {
   /* --- 1. THE HAMBURGER MENU --- */
