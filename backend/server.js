@@ -32,6 +32,7 @@ app.use('/api/', apiLimiter);
 app.use('/api/devices', deviceRoutes);
 app.use('/api', deviceGate);
 app.use(async (req, res, next) => {
+  if (process.env.DEV_BYPASS_AUTH === 'true') return next();
   const openPaths = ['/css', '/manifest.json', '/favicon', '/apple-touch-icon', '/enroll.html'];
   if (openPaths.some(p => req.path.startsWith(p))) return next();
 
