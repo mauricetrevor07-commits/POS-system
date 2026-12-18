@@ -19,56 +19,51 @@
     </section>
 
     <aside class="pos-cart">
-        <div class="cart-header" style="display: flex; flex-direction: column; gap:8px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-            <label class="form-label" for="customerSelect" style="margin-bottom: 0;">Select Customer</label>
-            <button class="btn btn-outline btn-sm mobile-close-cart" onclick="POS.toggleMobileCart()">
-                <i class="bi bi-arrow-left"></i> Products
-            </button>
+        <div class="cart-header">
+            <div style="display:flex; justify-content:space-between; align-items: center; width:100%; margin-bottom:4px;">
+                <span style="font-size: 0.75rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.04rem;">
+                    <i class="bi bi-receipt"></i> Current Order (<span id="cartItemCount">0</span>)
+                </span>
+                <button class="btn btn-outline btn-sm mobile-close-cart" onclick="POS.toggleMobileCart()">
+                    <i class="bi bi-arrow-left"></i> Products
+                </button>
             </div>
-            <select id="customerSelect" class="form-control">
-                <option value="">Walk-in Customer [RETAIL]</option>
+            <select id="customerSelect" class="form-control form-control-sm">
+                <option value="">Walk-in customer</option>
             </select>
         </div>
-
         <div class="cart-items" id="cartItems">
-            <p style="text-align:center; color:var(--text-muted); margin-top: 20px;">Cart is empty.</p>
+            <p style="text-align: center; color: var(--text-muted); margin-top: 20px;">Cart is empty.</p>
         </div>
 
-        <div class="cart-footer" style="padding: 16px 20px;">
-            <div class="form-group" style="margin-bottom: 10px;">
-                <select id="vatSelect" class="form-control">
-                    <option value="0.16">VAT Included (16%)</option>
-                    <option value="0">VAT Exempt (0%)</option>
-                </select>
+        <div class="cart-footer">
+            <div class="cart-vat-row">
+                <span style="font-size: 0.78rem; color: var(--text-muted);">
+                    Sub: <strong id="cartSubTotal">KES 0.00</strong> &bull; VAT (16%): <strong id="cartVatAmount">KES 0.00</strong>
+                </span>
+                <label style="font-size: 0.75rem; display:flex; align-items:center; gap:4px; cursor:pointer; color:var(--text-muted);">
+                    <input type="checkbox" id="vatAutoToggle" checked /> Auto VAT
+                </label>
             </div>
 
-            <div class="cart-total" style="margin-bottom: 12px; padding-bottom: 10px; border-bottom:  1px solid var(--border);">
-                <span>Total</span>
+            <div class="cart-total">
+                <span>TOTAL</span>
                 <span class="price-large" id="cartTotal">KES 0.00</span>
             </div>
 
-            <div class="form-group" style="margin-bottom: 8px;">
-                <select id="paymentMethod" class="form-control">
-                    <option value="mobile_money">MPESA / Mobile</option>
-                    <option value="cash">Cash</option>
-                    <option value="credit">Credit (Pay on Account)</option>
-                </select>
+            <div style="display:flex; gap:8px;">
+                <button id="btnClearCart" class="btn btn-outline" style="padding: 10px 12px;" title="clear Order">
+                    <i class="bi bi-trash"></i>
+                </button>
+                <button id="btnOpenCheckoutModal" class="btn btn-primary" style="flex:1; padding:10px 14px; font-weight:700; font-size:1rem;">
+                    <i class="bi bi-cash-coin"></i> Pay &amp; Checkout
+                </button>
             </div>
-
-            <div class="form-group" style="margin-bottom: 12px;">
-                <input type="text" id="paymentRef" class="form-control" placeholder="Transaction Ref #" />
-            </div>
-            <button id="btnCheckout" class="btn btn-primary btn-block" style="padding: 6px;">
-                <i class="bi bi-send-check"></i> Submit Sale
-            </button>
-            <button id="btnClearCart" class="btn btn-secondary btn-block" style="margin-top: 8px;">
-                <i class="bi bi-trash"></i> Clear Order
-            </button>
         </div>
+
         <button id="mobileCartBtn" class="mobile-cart-btn" onclick="POS.toggleMobileCart()">
-        <i class="bi bi-cart3"></i>View Cart (<span id="mobileCartCount">0</span>) -
-        <span id="mobileCartTotal">KES 0</span>
+            <i class="bi bi-cart3"></i> View Cart (<span id="mobileCartCount">0</span>)
+            <span id="mobileCartTotal">KES 0.00</span>
         </button>
     </aside>
 </div>

@@ -1,7 +1,9 @@
 const POS = {
   cart: [],
   selectedCustomer: null,
+  customPrices: {},
   products: [],
+  allProducts: [],
   customers: [],
   vatRate: 0.16,
 
@@ -12,13 +14,15 @@ const POS = {
     try {
       const response = await fetch('templates/pos.html');
       if (!response.ok) throw new Error('pos.html template not found');
-      
+
       container.innerHTML = await response.text();
       this.attachEvents();
-      
-      await this.loadProducts();
-      this.updateCartDisplay();
 
+      await Promise.all([
+        this.loadProducts(),
+        this.loadCustomers()
+      ]);
+      this.updateCartDisplay();
     } catch (error) {
       console.error(error);
       container.innerHTML = `<p style="color:red; padding:20px;">Failed to load POS: ${error.message}</p>`;
@@ -26,134 +30,175 @@ const POS = {
   },
 
   attachEvents() {
-    // Category filters
     document.getElementById('posCategoryBar')?.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
       document.querySelectorAll('#posCategoryBar button').forEach(b => {
-        b.classList.remove('btn-primary'); b.classList.add('btn-outline');
+        b.classList.remove('btn-primary');
+        b.classList.add('btn-outline');
       });
-      btn.classList.remove('btn-outline'); btn.classList.add('btn-primary');
-      this.loadProducts(btn.dataset.category);
+      btn.classList.remove('btn-outline');
+      btn.classList.add('btn-primary');
+      this.filterProducts(btn.dataset.category, document.getElementById('searchProducts')?.value || '');
     });
 
-    // Search
     document.getElementById('searchProducts')?.addEventListener('input', (e) => {
-      this.loadProducts(null, e.target.value.toLowerCase());
+      const activeCat = document.querySelector('#posCategoryBar .btn-primary')?.dataset.category || 'all';
+      this.filterProducts(activeCat, e.target.value);
     });
 
-    // Checkout
-    document.getElementById('btnCheckout')?.addEventListener('click', () => this.checkout());
-    
-    // Clear Cart
+    document.getElementById('customerSelect')?.addEventListener('change', (e) => {
+      this.onCustomerChange(e.target.value);
+    });
+
+    document.getElementById('btnOpenCheckoutModal')?.addEventListener('click', () => this.openCheckoutModal());
+
     document.getElementById('btnClearCart')?.addEventListener('click', () => {
       this.cart = [];
       this.updateCartDisplay();
     });
-    document.getElementById('vatSelect')?.addEventListener('change', () => this.updateCartDisplay());
+  },
+
+  async loadCustomers() {
+    const select = document.getElementById('customerSelect');
+    if (!select) return;
+    try {
+      const list = await DB._fetch('/api/customers');
+      this.customers = Array.isArray(list) ? list : [];
+
+      select.innerHTML = '<option value="">Walk-in Customer [RETAIL]</option>' +
+        this.customers.map(c => {
+          const tier = (c.customer_type || 'retailer').toUpperCase();
+          return `<option value="${Utils.escapeHtml(c.id)}">${Utils.escapeHtml(c.name)} [${tier}]</option>`;
+        }).join('');
+    } catch (err) {
+      console.error('Failed to load customers in POS:', err);
+    }
+  },
+
+  getEffectivePrice(product) {
+    if (!product) return 0;
+    // 1. Check customer-specific negotiated price first
+    if (this.customPrices[product.id] !== undefined) {
+      return parseFloat(this.customPrices[product.id]);
+    }
+    // 2. Check customer tier (wholesaler / distributor)
+    const customer = this.customers.find(c => c.id === this.selectedCustomer);
+    const tier = (customer?.customer_type || 'retailer').toLowerCase();
+    if (tier === 'wholesaler' && product.wholesale_price) {
+      return parseFloat(product.wholesale_price);
+    }
+    if (tier === 'distributor' && product.distributor_price) {
+      return parseFloat(product.distributor_price);
+    }
+    return parseFloat(product.price || 0);
+  },
+
+  async onCustomerChange(customerId) {
+    this.selectedCustomer = customerId || null;
+    this.customPrices = {};
+
+    if (this.selectedCustomer) {
+      try {
+        const prices = await DB._fetch(`/api/customers/customer-prices/${this.selectedCustomer}`);
+        (prices || []).forEach(p => {
+          this.customPrices[p.product_id] = parseFloat(p.custom_price);
+        });
+      } catch (_) {}
+    }
+
+    // Re-price existing cart items & product cards for the newly selected customer
+    this.cart.forEach(item => {
+      const prod = this.allProducts.find(p => p.id === item.productId);
+      if (prod) item.price = this.getEffectivePrice(prod);
+    });
+    this.renderProductGrid(this.products);
+    this.updateCartDisplay();
   },
 
   async loadProducts(category = 'all', search = '') {
-
     const grid = document.getElementById('productGrid');
-
     if (!grid) return;
 
     try {
-      // Fetch secure products from backend
       const response = await DB._fetch('/api/products');
-      let filtered = response || [];
-
-      if (category && category !== 'all') {
-        filtered = filtered.filter(p => (p.category || '').toLowerCase().includes(category));
-      }
-      if (search) {
-        filtered = filtered.filter(p => (p.name || '').toLowerCase().includes(search));
-      }
-
-      this.products = filtered;
-      this.renderProductGrid(filtered);
+      this.allProducts = Array.isArray(response) ? response : [];
+      this.filterProducts(category, search);
     } catch (err) {
       grid.innerHTML = `<p style="color:red;">Failed to load products.</p>`;
     }
   },
 
+  filterProducts(category = 'all', search = '') {
+    let filtered = [...this.allProducts];
+    const q = (search || '').toLowerCase().trim();
+
+    if (category && category !== 'all') {
+      filtered = filtered.filter(p => (p.category || '').toLowerCase().includes(category.toLowerCase()));
+    }
+    if (q) {
+      filtered = filtered.filter(p =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.barcode || '').toLowerCase().includes(q)
+      );
+    }
+
+    this.products = filtered;
+    this.renderProductGrid(filtered);
+  },
+
   renderProductGrid(products) {
     const grid = document.getElementById('productGrid');
+    if (!grid) return;
     if (products.length === 0) {
       grid.innerHTML = '<p style="text-align:center; color:var(--text-muted);">No products found.</p>';
       return;
     }
 
-    grid.innerHTML = `<div class="product-grid">${products.map(p => `
-      <div class="product-card">
-        <h4>${Utils.escapeHtml(p.name)}</h4>
-        <span class="price">KES ${Utils.formatCurrency(p.price)}</span>
-        <span class="stock">Stock: ${p.stock || 0}</span>
-        <button class="btn btn-primary btn-block" style="margin-top:10px;" onclick="POS.addToCart('${p.id}')" ${p.stock <= 0 ? 'disabled' : ''}>
-          Add to Order
-        </button>
-      </div>
-    `).join('')}</div>`;
+    grid.innerHTML = `<div class="product-grid">${products.map(p => {
+      const displayPrice = this.getEffectivePrice(p);
+      return `
+        <div class="product-card" onclick="POS.addToCart('${p.id}')">
+          <h4>${Utils.escapeHtml(p.name)}</h4>
+          <span class="price">KES ${Utils.formatCurrency(displayPrice)}</span>
+          <span class="stock">Stock: ${p.stock || 0}</span>
+          <button type="button" class="btn btn-primary btn-block" style="margin-top:10px;" ${p.stock <= 0 ? 'disabled' : ''}>
+            Add to Order
+          </button>
+        </div>
+      `;
+    }).join('')}</div>`;
   },
 
   addToCart(productId) {
-    const product = this.products.find(p => p.id == productId);
-    if (!product) return;
+    const product = this.allProducts.find(p => p.id == productId);
+    if (!product || (product.stock || 0) <= 0) return;
 
+    const effectivePrice = this.getEffectivePrice(product);
     const existing = this.cart.find(item => item.productId === productId);
     if (existing) {
       existing.quantity += 1;
+      existing.price = effectivePrice;
     } else {
-      this.cart.push({ 
-        productId: product.id, 
-        name: product.name, 
-        price: product.price, 
-        quantity: 1 
+      this.cart.push({
+        productId: product.id,
+        name: product.name,
+        price: effectivePrice,
+        quantity: 1
       });
     }
     this.updateCartDisplay();
   },
 
-  updateCartDisplay() {
-    const cartItems = document.getElementById('cartItems');
-    const totalEl = document.getElementById('cartTotal');
-    if (!cartItems || !totalEl) return;
-
-    if (this.cart.length === 0) {
-      cartItems.innerHTML = '<p style="text-align:center; color:var(--text-muted); margin-top:20px;">Cart is empty.</p>';
-      totalEl.textContent = 'KES 0.00';
-      return;
+  setQty(index, rawValue) {
+    if (!this.cart[index]) return;
+    const qty = parseFloat(rawValue);
+    if (isNaN(qty) || qty <= 0) {
+      this.cart.splice(index, 1);
+    } else {
+      this.cart[index].quantity = qty;
     }
-
-    let subtotal = 0;
-    cartItems.innerHTML = this.cart.map((item, idx) => {
-      subtotal += item.price * item.quantity;
-      return `
-        <div class="cart-item">
-          <div class="cart-item-info">
-            <span class="cart-item-title">${Utils.escapeHtml(item.name)}</span>
-            <span class="cart-item-qty">${item.quantity} x KES ${Utils.formatCurrency(item.price)}</span>
-          </div>
-          <span class="cart-item-price">KES ${Utils.formatCurrency(item.price * item.quantity)}</span>
-          <button class="btn btn-danger btn-sm" onclick="POS.removeFromCart(${idx})" style="padding:2px 6px;">&times;</button>
-        </div>
-      `;
-    }).join('');
-
-    const vatRate = parseFloat(document.getElementById('vatSelect')?.value || 0.16);
-    const total = subtotal + (subtotal * vatRate);
-    totalEl.textContent = `KES ${Utils.formatCurrency(total)}`;
-    const mobileCount = document.getElementById('mobileCartCount');
-    const mobileTotal = document.getElementById('mobileCartTotal');
-    if (mobileCount && mobileTotal) {
-      const totalItems = this.cart.reduce((sum, item) => sum + item.quantity, 0);
-      mobileCount.textContent = totalItems;
-      mobileTotal.textContent = `KES ${Utils.formatCurrency(total)}`;
-      if (totalItems === 0) {
-        document.querySelector('.pos-cart')?.classList.remove('open');
-      }
-    }
+    this.updateCartDisplay();
   },
 
   removeFromCart(index) {
@@ -161,63 +206,65 @@ const POS = {
     this.updateCartDisplay();
   },
 
-  async checkout() {
-    if (this.cart.length === 0) return Utils.toast('Cart is empty.', 'warning');
-    const paymentMethod = document.getElementById('paymentMethod')?.value;
-    const paymentRef = document.getElementById('paymentRef')?.value.trim();
-    const btn = document.getElementById('btnCheckout');
+  updateCartDisplay() {
+    const cartItems = document.getElementById('cartItems');
+    const totalEl = document.getElementById('cartTotal');
+    const subEl = document.getElementById('cartSubtotal');
+    const vatEl = document.getElementById('cartVatAmount');
+    const countEl = document.getElementById('cartItemCount');
+    if (!cartItems || !totalEl) return;
 
-    if (paymentMethod !== 'cash' && !paymentRef) {
-      return Utils.toast('Transaction reference is required for non-cash payments', 'warning');
+    const totalItems = this.cart.reduce((sum, item) => sum + item.quantity, 0);
+    if (countEl) countEl.textContent = totalItems;
+
+    // VAT is always automatic (16%)
+    this.vatRate = 0.16;
+
+    if (this.cart.length === 0) {
+      cartItems.innerHTML = '<p style="text-align:center; color:var(--text-muted); margin-top:20px;">Cart is empty.</p>';
+      if (subEl) subEl.textContent = 'KES 0.00';
+      if (vatEl) vatEl.textContent = 'KES 0.00';
+      totalEl.textContent = 'KES 0.00';
+      return;
     }
 
-    const idempotencyKey = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).substring(2);
-
-    const originalText = btn.innerHTML;
-    btn.innerHTML = '<span class="spinner"></span> Processing...';
-    btn.disabled = true;
-
-    try {
-      const payload = {
-        idempotency_key: idempotencyKey,
-        items: this.cart.map(i => ({ productId: i.productId, quantity: i.quantity })), // ONLY send ID and Qty
-        paymentMethod: paymentMethod,
-        payment_reference: paymentRef,
-        customer_id: this.selectedCustomer || null,
-        vat_rate: this.vatRate
-      };
-
-      const sale = await DB._fetch('/api/sales', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-
-      this.cart=[];
-      this.updateCartDisplay();
-
-      if (paymentMethod === 'cash') {
-        Utils.toast(`sale successfull! Ref: ${paymentRef}`, 'success');
-        Utils.showPrintDialog(sale);
-      } else {
-        Utils.showModal({
-          title: `<i class="bi bi-hourglass-split" style="color:var(--accent);"></i> Pending Approval`,
-          content:`
-          <div style="text-align:center; padding:15px;">
-          <h4>Sale submitted successfully</h4>
-          <p style="color:var(--text-muted); margin-top:8px;">Sale <strong>#${sale.id.slice(0,8)}</strong> is waiting for the Admin to verify the ${paymentMethod.toUpperCase()} payment reference.</p>
-          <p style="margin-top:10px; font-weight:600;">Ref: ${paymentRef}</p>
+    let subtotal = 0;
+    cartItems.innerHTML = this.cart.map((item, idx) => {
+      const lineTotal = item.price * item.quantity;
+      subtotal += lineTotal;
+      return `
+        <div class="cart-item">
+          <div class="cart-item-info">
+            <span class="cart-item-title">${Utils.escapeHtml(item.name)}</span>
+            <span class="cart-item-qty">@ KES ${Utils.formatCurrency(item.price)}</span>
           </div>
-          `,
-          footer:`<button class="btn btn-primary" onclick="document.querySelector('.modal-overlay').remove()">understood</button>`
-        });
-      }
+          <input type="number"
+                 min="0"
+                 step="any"
+                 value="${item.quantity}"
+                 onchange="POS.setQty(${idx}, this.value)"
+                 onfocus="this.select()"
+                 aria-label="Quantity for ${Utils.escapeHtml(item.name)}"
+                 style="width:58px; padding:4px 6px; text-align:center; font-weight:700; font-size:0.88rem; border:1px solid var(--border); border-radius:6px; background:var(--bg-body); color:var(--text-main);" />
+          <span class="cart-item-price">KES ${Utils.formatCurrency(lineTotal)}</span>
+          <button type="button" class="btn btn-danger btn-sm" onclick="POS.removeFromCart(${idx})" style="padding:2px 6px;">&times;</button>
+        </div>
+      `;
+    }).join('');
 
-    } catch (err) {
-      console.error("CHECKOUT ERROR:", err);
-      Utils.toast(err.message || 'checkout failed', 'danger');
-    } finally {
-      btn.innerHTML = originalText;
-      btn.disabled = false;
+    const vatAmount = Math.round(subtotal * this.vatRate * 100) / 100;
+    const total = Math.round((subtotal + vatAmount) * 100) / 100;
+
+    if (subEl) subEl.textContent = `KES ${Utils.formatCurrency(subtotal)}`;
+    if (vatEl) vatEl.textContent = `KES ${Utils.formatCurrency(vatAmount)}`;
+    totalEl.textContent = `KES ${Utils.formatCurrency(total)}`;
+
+    const mobileCount = document.getElementById('mobileCartCount');
+    const mobileTotal = document.getElementById('mobileCartTotal');
+    if (mobileCount && mobileTotal) {
+      mobileCount.textContent = totalItems;
+      mobileTotal.textContent = `KES ${Utils.formatCurrency(total)}`;
+      if (totalItems === 0) document.querySelector('.pos-cart')?.classList.remove('open');
     }
   },
 
@@ -227,8 +274,7 @@ const POS = {
       cart.classList.toggle('open');
       document.body.classList.toggle('cart-is-open');
     }
-  },
+  }
 };
 
-// Ensure app.js can find it
 window.POS = POS;
