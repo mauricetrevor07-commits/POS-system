@@ -350,19 +350,6 @@ const AdminPayments = {
   },
 
   /**
-   * Action: Approve a pending payment.
-   */
-  async approve(saleId) {
-    try {
-      await DB._fetch(`/api/payments/${saleId}/approve`, { method: 'PUT' });
-      Utils.toast('Payment approved! Stock deducted and sale confirmed.', 'success');
-      this.refresh();
-    } catch (e) {
-      Utils.toast(e.message, 'danger');
-    }
-  },
-
-  /**
    * Action: Reject a pending payment.
    */
   async reject(saleId) {
@@ -374,7 +361,157 @@ const AdminPayments = {
     } catch (e) {
       Utils.toast(e.message, 'danger');
     }
-  }
+  },
+
+  approve(saleId) {
+    const sale = this.payments.find(p => p.id === saleId);
+    if (!sale) return;
+
+    const total = parseFloat(sale.total || 0);
+    const defaultMethod = sale.paymentmethod || sale.paymentMethod || 'cash';
+    const initCash = defaultMethod === 'mobile_money' ? 0 : (parseFloat(sale.cash_amount) || total);
+    let currentMpesaAmt = defaultMethod === 'cash' ? 0 : (parseFloat(sale.mpesa_amount) || (defaultMethod === 'mobile_money' ? total : 0));
+    let stkReceipt = sale.payment_reference || null;
+
+    const { close } = Utils.showModal({
+      title: `<i class="bi bi-cash-coin" style="color:var(--success);"></i> Confirm Payment — Order #${sale.id.slice(0, 8).toUpperCase()}`,
+      content: `
+        <div style="background:var(--bg-body); padding:12px 14px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <strong>${Utils.escapeHtml(sale.customer_name || 'Walk-in Customer')}</strong>
+            <div style="font-size:0.8rem; color:var(--text-muted);">Order Total (Incl. 16% VAT)</div>
+          </div>
+          <div style="font-size:1.45rem; font-weight:800; color:var(--primary);">KES ${Utils.formatCurrency(total)}</div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:12px;">
+          <label class="form-label">Payment Mode</label>
+          <select id="cashierPayMode" class="form-control">
+            <option value="cash" ${defaultMethod === 'cash' ? 'selected' : ''}>Cash Only</option>
+            <option value="mobile_money" ${defaultMethod === 'mobile_money' ? 'selected' : ''}>M-Pesa Only</option>
+            <option value="split" ${defaultMethod === 'split' ? 'selected' : ''}>Split (Cash + M-Pesa)</option>
+          </select>
+        </div>
+
+        <div id="cashierCashFields" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label">Cash Applied (KES)</label>
+            <input type="number" id="cashierCashApplied" class="form-control" value="${initCash}" step="any" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label">Cash Tendered by Customer</label>
+            <input type="number" id="cashierCashTendered" class="form-control" value="${initCash}" step="any" />
+          </div>
+        </div>
+
+        <div id="cashierMpesaFields" style="background:#f0fdf4; border:1px solid #bbf7d0; padding:10px 12px; border-radius:8px; margin-bottom:12px;">
+          <div style="display:flex; justify-content: sapce-between; align-items: center; margin-bottom:8px;">
+            <span style = "font-size: 0.82rem; font-weight: 700; color:#166534;">M-PESA amount deducted:</span>
+            <strong id="cashierMpesaDisplay" style="font-size: 1.05rem; color: #15803d;">KES 0.00</strong>
+          </div>
+          <input type="text" id="cashierMpesaRef" class="form-control" value="${Utils.escapeHtml(sale.payment_reference || '')}" placeholder="M-Pesa Transaction Code (e.g. SJK82910PL)" />
+        </div>
+
+        <div style="display:flex; justify-content:space-between; font-weight:700; font-size:1rem; padding:8px 12px; background:#fefce8; border-radius:6px;">
+          <span>Change Due to Customer:</span>
+          <span id="cashierChangeDisplay" style="color:#166534;">KES 0.00</span>
+        </div>
+      `,
+      footer: `
+        <button class="btn btn-secondary" id="btnCancelCashierModal">Cancel</button>
+        <button class="btn btn-success" id="btnConfirmAndPrintReceipt">
+          <i class="bi bi-printer"></i> Confirm Payment &amp; Print Receipt
+        </button>
+      `
+    });
+
+    const modeSel = document.getElementById('cashierPayMode');
+    const cashFields = document.getElementById('cashierCashFields');
+    const mpesaFields = document.getElementById('cashierMpesaFields');
+    const cashApplied = document.getElementById('cashierCashApplied');
+    const cashTendered = document.getElementById('cashierCashTendered');
+    const mpesaAmt = document.getElementById('cashierMpesaAmt');
+    const changeEl = document.getElementById('cashierChangeDisplay');
+
+    const syncUI = () => {
+      const m = modeSel.value;
+      cashFields.style.display = m === 'mobile_money' ? 'none' : 'grid';
+      mpesaFields.style.display = m === 'cash' ? 'none' : 'block';
+      if (m === 'cash') { cashApplied.value = total; mpesaAmt.value = 0; }
+      if (m === 'mobile_money') { cashApplied.value = 0; cashTendered.value = 0; mpesaAmt.value = total; }
+      recalcChange();
+    };
+
+    const recalcChange = () => {
+      const cApp = parseFloat(cashApplied.value) || 0;
+      const cTend = parseFloat(cashTendered.value) || 0;
+      const chg = Math.max(0, cTend - cApp);
+      changeEl.textContent = `KES ${Utils.formatCurrency(chg)}`;
+    };
+
+    modeSel.addEventListener('change', syncUI);
+    cashApplied.addEventListener('input', () => {
+      if (modeSel.value === 'split') {
+        mpesaAmt.value = Math.max(0, Math.round((total - (parseFloat(cashApplied.value) || 0)) * 100) / 100);
+      }
+      recalcChange();
+    });
+    cashTendered.addEventListener('input', recalcChange);
+    syncUI();
+
+    document.getElementById('btnCashierStkDemo')?.addEventListener('click', async (e) => {
+      const phone = document.getElementById('cashierStkPhone').value.trim();
+      const amt = parseFloat(mpesaAmt.value) || 0;
+      if (!phone || amt <= 0) return Utils.toast('Enter phone number and M-Pesa amount', 'warning');
+      e.target.disabled = true;
+      try {
+        const res = await DB._fetch('/api/payments/mpesa-stk-demo', {
+          method: 'POST',
+          body: JSON.stringify({ phone, amount: amt })
+        });
+        Utils.toast(res.CustomerMessage, 'success');
+        document.getElementById('cashierMpesaRef').value = res.simulated_receipt;
+      } catch (err) {
+        Utils.toast(err.message, 'danger');
+      } finally {
+        e.target.disabled = false;
+      }
+    });
+
+    document.getElementById('btnCancelCashierModal').addEventListener('click', close);
+
+    document.getElementById('btnConfirmAndPrintReceipt').addEventListener('click', async (e) => {
+      const btn = e.target;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Confirming...';
+
+      try {
+        const res = await DB._fetch(`/api/payments/${saleId}/approve`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            paymentMethod: modeSel.value,
+            cash_amount: parseFloat(cashApplied.value) || 0,
+            mpesa_amount: parseFloat(mpesaAmt.value) || 0,
+            cash_tendered: parseFloat(cashTendered.value) || 0,
+            payment_reference: document.getElementById('cashierMpesaRef')?.value.trim() || null
+          })
+        });
+
+        close();
+        Utils.toast('Payment confirmed & stock updated!', 'success');
+        this.refresh();
+
+        // Automatically print the 80mm Thermal Tax Invoice / Sale Receipt
+        if (res.sale) {
+          PrintDocs.printThermalInvoice(res.sale);
+        }
+      } catch (err) {
+        Utils.toast(err.message, 'danger');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-printer"></i> Confirm Payment & Print Receipt';
+      }
+    });
+  },
 };
 
 // Expose to global window so app.js can access it

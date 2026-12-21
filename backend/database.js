@@ -196,6 +196,17 @@ async function init() {
       created_by TEXT
     )
   `);
+  const salesCols = [
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS cash_amount REAL DEFAULT 0",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_amount REAL DEFAULT 0",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS cash_tendered REAL DEFAULT 0",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS change_given REAL DEFAULT 0",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS confirmed_by TEXT",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ"
+  ];
+  for (const sql of salesCols) {
+    try {await query(sql); } catch (_) {}
+  }
   // Fallback migration for existing tables
   try { await query("ALTER TABLE sales ADD COLUMN IF NOT EXISTS idempotency_key TEXT UNIQUE"); } catch (_) {}
 

@@ -6,17 +6,14 @@ const { authMiddleware } = require('../middleware/auth');
 
 // POST /api/sales (Secure Checkout)
 router.post('/', authMiddleware, async (req, res) => {
-  const { 
-    items, paymentMethod, customer_id, payment_reference, 
-    vat_rate, credit_terms, due_date, branch_id, idempotency_key 
-  } = req.body;
+  const saleBranchId = req.user.role === 'staff' ? (req.user.branch_id || 1) : (parseInt(branch_id) || req.user.branch_id || 1);
+  const finalCustomerId = (customer_id && customer_id.trim() !== '') ? customer_id : null;
+  const finalVatRate = vat_rate !== undefined && vat_rate !== null ? parseFloat(vat_rate) : 0.16;
+  const paymentStatus = 'pending_payment';
 
   if (!items || !items.length) return res.status(400).json({ error: 'Cart is empty' });
   if (!idempotency_key) return res.status(400).json({ error: 'Security Error: Idempotency key missing' });
-  if (paymentMethod !== 'cash' && (!payment_reference || payment_reference.trim() === '')) {
-    return res.status(400).json({ error: 'Transaction reference is required for non-cash payments' });
-  }
-
+ 
   const client = await db.connect(); 
   
   try {
@@ -106,11 +103,15 @@ router.post('/', authMiddleware, async (req, res) => {
     const saleId = randomUUID();
 
     // 4. Insert Sale
+    const cashAmt = parseFloat(req.body.cash_amount) || 0;
+    const mpesaAmt = parseFloat(req.body.mpesa_amount) || 0;
+
     await client.query(
-      `INSERT INTO sales (id, idempotency_key, branch_id, customer_id, subtotal, vat_rate, vat_amount, total, paymentMethod, cleanRef, credit_terms, due_date, payment_status, status, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'completed',$14)`,
-      [saleId, idempotency_key, saleBranchId, finalCustomerId, subtotal, finalVatRate, vatAmount, total, paymentMethod, cleanRef, credit_terms || null, due_date || null, paymentStatus, req.user.username]
+      `INSERT INTO sales (id, idempotency_key, branch_id, customer_id, subtotal, vat_rate, vat_amount, total, paymentMethod, payment_reference, cash_amount, mpesa_amount, credit_terms, due_date, payment_status, status, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'completed',$16)`,
+      [saleId, idempotency_key, saleBranchId, finalCustomerId, subtotal, finalVatRate, vatAmount, total, paymentMethod || 'cash', cleanRef, cashAmt, mpesaAmt, credit_terms || null, due_date || null, paymentStatus, req.user.username]
     );
+    
 
     // 5. Insert Sale Items & Deduct Stock (Only if Cash)
     for (const item of evaluatedItems) {
@@ -121,17 +122,42 @@ router.post('/', authMiddleware, async (req, res) => {
         [saleId, item.productId, item.productName, item.quantity, item.price]
       );
       
-      // If it's a cash sale, deduct the stock immediately
-      if (isCash) {
-        await client.query(
-          `UPDATE branch_stock SET stock = stock - $1 WHERE branch_id = $2 AND product_id = $3`,
-          [item.quantity, saleBranchId, item.productId]
-        );
+    }
+
+    let customerName = 'walk-in Customer';
+    let customerKra = null;
+    if (finalCustomerId) {
+      const cRes = await client.query('SELECT name, kra_pin FROM customers WHERE id = $1', [finalCustomerId]);
+      if (cRes.rows.length) {
+        customerName = cRes.rows[0].name;
+        customerKra = cRes.rows[0].kra_pin;
       }
     }
 
     await client.query('COMMIT'); 
-    res.status(201).json({ id: saleId, total, payment_status: paymentStatus, message: isCash ? 'Cash sale completed' : 'Sale pending approval' });
+    res.status(201).json({ 
+      id: saleId,
+      timestamp: new Date().toISOString(),
+      branch_id: saleBranchId,
+      customer_id: finalCustomerId,
+      customer_name: customerName,
+      customer_kra_pin: customerKra,
+      subtotal,
+      vat_rate: finalVatRate,
+      vat_amount: vatAmount,
+      total,
+      paymentMethod: paymentMethod || 'cash',
+      payment_reference: cleanRef,
+      cash_amount: cashAmt,
+      mpesa_amount: mpesaAmt,
+      created_by: req.user.username,
+      items: evaluatedItems.map(i => ({
+        productid: i.productId,
+        productname: i.productName,
+        quantity: i.quantity,
+        price: i.price
+      }))
+    });
 
   } catch (err) {
     if (err.code === '23505' && err.constraint === 'idx_unique_payment_reference') {

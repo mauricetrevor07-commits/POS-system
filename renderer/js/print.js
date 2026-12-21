@@ -413,6 +413,253 @@ const PrintDocs = {
     return fullHTML;
   },
 
+  thermalStyles: `
+    @page { size: 80mm auto; margin: 2mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', Courier, monospace; color: #000; }
+    body { width: 76mm; margin: 0 auto; padding: 2mm; font-size: 11px; line-height: 1.35; }
+    .t-slip { width: 100%; padding-bottom: 4mm; }
+    .t-center { text-align: center; }
+    .t-right { text-align: right; }
+    .t-bold { font-weight: 700; }
+    .t-title { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .t-subtitle { font-size: 12px; font-weight: 700; text-transform: uppercase; margin: 2px 0; }
+    .t-hr { border-top: 1px dashed #000; margin: 6px 0; }
+    .t-hr-solid { border-top: 1px solid #000; margin: 6px 0; }
+    .t-meta { width: 100%; font-size: 11px; border-collapse: collapse; margin: 4px 0; }
+    .t-meta td { padding: 1px 0; vertical-align: top; }
+    .t-table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 4px 0; }
+    .t-table th { border-bottom: 1px solid #000; padding: 3px 2px; text-align: left; font-weight: 700; }
+    .t-table td { padding: 3px 2px; vertical-align: top; }
+  `,
+
+  printThermalHTML(html, title, onDone = null) {
+    const win = window.open('', '_blank', 'width=380,height=700');
+    if (!win) return Utils.toast('Please allow popups to print thermal receipts', 'warning');
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>${Utils.escapeHtml(title)}</title>
+        <style>${PrintDocs.thermalStyles}</style>
+      </head>
+      <body>${html}</body>
+      </html>
+    `);
+    win.document.close();
+    win.focus();
+    win.onload = () => {
+      win.print();
+      win.onafterprint = () => {
+        win.close();
+        if (typeof onDone === 'function') onDone();
+      };
+    };
+  },
+
+  generateThermalPackingSlipHTML(sale) {
+    const items = sale.items || [];
+    const orderNo = (sale.id || '').slice(0, 8).toUpperCase();
+    const dateStr = new Date(sale.timestamp || Date.now()).toLocaleString();
+    const branchName = window.currentBranch?.name || '';
+
+    const rows = items.map(it => {
+      const name = it.productname || it.productName || it.name || 'Item';
+      const qty = parseFloat(it.quantity || 1);
+      return `
+        <tr>
+          <td class="t-bold" style="width:14%;">${qty}</td>
+          <td style="width:72%;">${Utils.escapeHtml(name)}</td>
+          <td class="t-right" style="width:14%;">[ &nbsp; ]</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="t-slip">
+        <div class="t-center">
+          <div class="t-title">${Utils.escapeHtml(Utils.company.name)}</div>
+          ${branchName ? `<div>${Utils.escapeHtml(branchName)}</div>` : ''}
+          <div class="t-subtitle" style="margin-top:4px; border:1px solid #000; padding:2px;">PACKING SLIP</div>
+        </div>
+        <table class="t-meta">
+          <tr><td>Order No:</td><td class="t-right t-bold">#${orderNo}</td></tr>
+          <tr><td>Date:</td><td class="t-right">${dateStr}</td></tr>
+          <tr><td>Customer:</td><td class="t-right">${Utils.escapeHtml(sale.customer_name || 'Walk-in Customer')}</td></tr>
+          <tr><td>Attendant:</td><td class="t-right">${Utils.escapeHtml(sale.created_by || 'Staff')}</td></tr>
+        </table>
+        <div class="t-hr"></div>
+        <table class="t-table">
+          <thead><tr><th>Qty</th><th>Item Description</th><th class="t-right">Chk</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="t-hr"></div>
+        <div style="font-size:10px;">
+          Picked By: _______________________<br><br>
+          Verified By: _____________________
+        </div>
+      </div>
+    `;
+  },
+
+  generateThermalSalesOrderHTML(sale) {
+    const items = sale.items || [];
+    const orderNo = (sale.id || '').slice(0, 8).toUpperCase();
+    const dateStr = new Date(sale.timestamp || Date.now()).toLocaleString();
+    const subtotal = parseFloat(sale.subtotal || 0);
+    const vatAmt = parseFloat(sale.vat_amount || 0);
+    const total = parseFloat(sale.total || (subtotal + vatAmt));
+
+    const rows = items.map(it => {
+      const name = it.productname || it.productName || it.name || 'Item';
+      const qty = parseFloat(it.quantity || 1);
+      const price = parseFloat(it.price || 0);
+      return `
+        <tr>
+          <td style="width:12%;">${qty}</td>
+          <td style="width:48%;">${Utils.escapeHtml(name)}</td>
+          <td class="t-right" style="width:20%;">${Utils.formatCurrency(price)}</td>
+          <td class="t-right" style="width:20%;">${Utils.formatCurrency(qty * price)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="t-slip">
+        <div class="t-center">
+          <div class="t-title">${Utils.escapeHtml(Utils.company.name)}</div>
+          <div class="t-subtitle">Sales Order</div>
+        </div>
+        <table class="t-meta">
+          <tr><td>Order No:</td><td class="t-bold">${orderNo}</td></tr>
+          <tr><td>Date:</td><td>${dateStr}</td></tr>
+          <tr><td>Customer:</td><td>${Utils.escapeHtml(sale.customer_name || 'Walk-in Customer')}</td></tr>
+        </table>
+        <div class="t-hr"></div>
+        <table class="t-table">
+          <thead><tr><th>Qty</th><th>Item</th><th class="t-right">Price</th><th class="t-right">Sub Total</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="t-hr"></div>
+        <table class="t-meta">
+          <tr><td class="t-right">Sub Total (Excl. VAT):</td><td class="t-right" style="width:35%;">${Utils.formatCurrency(subtotal)}</td></tr>
+          <tr><td class="t-right">VAT (16%):</td><td class="t-right">${Utils.formatCurrency(vatAmt)}</td></tr>
+          <tr class="t-bold" style="font-size:12px;"><td class="t-right">Net Total:</td><td class="t-right">KES ${Utils.formatCurrency(total)}</td></tr>
+        </table>
+        <div class="t-hr"></div>
+        <div>You were served by ${Utils.escapeHtml((sale.created_by || 'Staff').toUpperCase())}</div>
+        <div>Printed at ${new Date().toLocaleString()}</div>
+        <div class="t-center" style="margin-top:6px; font-size:10px;">Present this slip at the Cashier Counter</div>
+      </div>
+    `;
+  },
+
+  generateThermalTaxInvoiceHTML(sale) {
+    const items = sale.items || [];
+    const saleNo = (sale.id || '').slice(0, 8).toUpperCase();
+    const dateStr = new Date(sale.timestamp || Date.now()).toLocaleString();
+    const confirmedAtStr = sale.confirmed_at ? new Date(sale.confirmed_at).toLocaleString() : new Date().toLocaleString();
+    const branch = window.currentBranch || {};
+    const phone = branch.phone || branch.whatsapp || Utils.company.phone;
+    const subtotal = parseFloat(sale.subtotal || 0);
+    const vatAmt = parseFloat(sale.vat_amount || 0);
+    const total = parseFloat(sale.total || (subtotal + vatAmt));
+    const cashAmt = parseFloat(sale.cash_amount || 0);
+    const mpesaAmt = parseFloat(sale.mpesa_amount || 0);
+    const cashTendered = parseFloat(sale.cash_tendered || cashAmt);
+    const changeGiven = parseFloat(sale.change_given || 0);
+
+    const rows = items.map(it => {
+      const name = it.productname || it.productName || it.name || 'Item';
+      const qty = parseFloat(it.quantity || 1);
+      const price = parseFloat(it.price || 0);
+      return `
+        <tr><td colspan="2" class="t-bold">${Utils.escapeHtml(name)}</td></tr>
+        <tr>
+          <td style="padding-left:6px;">${qty} Pieces x ${Utils.formatCurrency(price)}</td>
+          <td class="t-right">${Utils.formatCurrency(qty * price)}</td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="t-slip">
+        <div class="t-center">
+          <div class="t-title">${Utils.escapeHtml(Utils.company.name)}</div>
+          ${branch.name ? `<div>[${Utils.escapeHtml(branch.name)}]</div>` : ''}
+          <div class="t-subtitle">SALE RECEIPT / TAX INVOICE</div>
+          <div>(ORIGINAL)</div>
+        </div>
+        <div class="t-hr"></div>
+        <table class="t-meta">
+          <tr><td style="width:35%;">Sale No</td><td>: <strong>${saleNo}</strong></td></tr>
+          <tr><td>Served By</td><td>: ${Utils.escapeHtml(sale.created_by || 'Staff')}</td></tr>
+          <tr><td>Customer</td><td>: ${Utils.escapeHtml(sale.customer_name || 'Walk-in Customer')}</td></tr>
+          <tr><td>PIN NO.</td><td>: ${Utils.escapeHtml(sale.customer_kra_pin || 'N/A')}</td></tr>
+          <tr><td colspan="2">${dateStr}</td></tr>
+        </table>
+        <div class="t-hr"></div>
+        <table class="t-table">
+          <thead><tr><th>Item</th><th class="t-right">Total</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="t-hr"></div>
+        <table class="t-meta">
+          <tr><td>SubTotal</td><td class="t-right">${Utils.formatCurrency(subtotal)}</td></tr>
+          <tr><td>Discount</td><td class="t-right">0.00</td></tr>
+        </table>
+        <div class="t-hr"></div>
+        <table class="t-table" style="font-size:10px;">
+          <thead><tr><th>Code</th><th>Rate</th><th class="t-right">Taxable</th><th class="t-right">Tax Amt</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>VAT</td><td>16%</td>
+              <td class="t-right">${Utils.formatCurrency(subtotal)}</td>
+              <td class="t-right">${Utils.formatCurrency(vatAmt)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="t-hr-solid"></div>
+        <table class="t-meta" style="font-size:12px;">
+          <tr class="t-bold"><td>TOTAL (KES)</td><td class="t-right">${Utils.formatCurrency(total)}</td></tr>
+        </table>
+        <div class="t-hr"></div>
+        <table class="t-meta">
+          <tr><td>PIN NO.</td><td>: ${Utils.escapeHtml(Utils.company.pin || 'P051234567Z')}</td></tr>
+          <tr><td>Telephone</td><td>: ${Utils.escapeHtml(phone)}</td></tr>
+        </table>
+        <div class="t-hr"></div>
+        <div style="font-size:11px;">
+          <div><strong>MPESA Amount &amp; Ref:</strong></div>
+          <div>${mpesaAmt > 0 ? `KES ${Utils.formatCurrency(mpesaAmt)} (${Utils.escapeHtml(sale.payment_reference || 'PAID')})` : '-'}</div>
+          <div style="margin-top:4px;"><strong>Cash Received:</strong></div>
+          <div>${cashAmt > 0 ? `KES ${Utils.formatCurrency(cashTendered)}` : '-'}</div>
+          <div style="margin-top:4px;"><strong>CHANGE:</strong> KES ${Utils.formatCurrency(changeGiven)}</div>
+          <div style="margin-top:4px;"><strong>Confirmed by:</strong> ${Utils.escapeHtml(sale.confirmed_by || 'Cashier')}</div>
+          <div><strong>Time Confirmed:</strong> ${confirmedAtStr}</div>
+        </div>
+        <div class="t-hr"></div>
+        <div class="t-center" style="font-size:10px;">
+          Asante sana for shopping with us!<br>
+          Goods once sold are not returnable without prior authorization.
+        </div>
+      </div>
+    `;
+  },
+
+  printOrderSlips(sale) {
+    const orderCode = (sale.id || '').slice(0, 8).toUpperCase();
+    PrintDocs.printThermalHTML(PrintDocs.generateThermalPackingSlipHTML(sale), `PackingSlip_${orderCode}`, () => {
+      setTimeout(() => {
+        PrintDocs.printThermalHTML(PrintDocs.generateThermalSalesOrderHTML(sale), `SalesOrder_${orderCode}`);
+      }, 250);
+    });
+  },
+
+  printThermalInvoice(sale) {
+    PrintDocs.printThermalHTML(PrintDocs.generateThermalTaxInvoiceHTML(sale), `Receipt_${(sale.id || '').slice(0, 8).toUpperCase()}`);
+  },
+
   showPrintDialog(sale) {
     PrintDocs._activePrintSale = sale;
     const saleId = (sale.id || '').slice(0, 8).toUpperCase();

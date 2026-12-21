@@ -2,7 +2,6 @@ let currentBranch = {id: 1, name: 'Store 1'};
 let currentUser = null;
 
 const ADMIN_PAGES = [
-  'pending-payments',
   'reports',
   'users',
   'settings',
@@ -112,16 +111,16 @@ function buildSidebar() {
       page: 'pos',
       label: 'New Sale',
       icon: 'bi-cart3'
+    },
+    {
+      page: 'pending-payments',
+      label: 'Credit Alerts',
+      icon: 'bi-shield-check'
     }
   ];
 
   if (isAdmin) {
     items.push(
-    { 
-      page: 'pending-payments',
-      label: 'Credit Alerts',
-      icon: 'bi-shield-check',
-     },
     {
       page: 'reports',
       label: 'Reports',
