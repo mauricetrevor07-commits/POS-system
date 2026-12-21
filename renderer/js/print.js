@@ -665,6 +665,83 @@ const PrintDocs = {
     `;
   },
 
+  // 4) Thermal Delivery Note (80mm format matching Packing Slip & Sales Order)
+  generateThermalDeliveryNoteHTML(sale) {
+    const items = PrintDocs._parseItems(sale);
+    const dnNo = `DN-${(sale.id || '').slice(0, 8).toUpperCase()}`;
+    const invNo = `INV-${(sale.id || '').slice(0, 8).toUpperCase()}`;
+    const dateStr = new Date(sale.timestamp || Date.now()).toLocaleString();
+    const branch = window.currentBranch || {};
+    const phone = branch.phone || branch.whatsapp || Utils.company.phone;
+    const customerName = sale.customer_name || sale.customerName || 'Walk-in Customer';
+    const customerKRA = sale.kra_pin || sale.customer_kra_pin || '';
+
+    const rows = items.map(it => {
+      const name = it.productname || it.productName || it.name || it.product_name || 'Item';
+      const qty = parseFloat(it.quantity || it.qty || 1);
+      return `
+        <tr>
+          <td style="width:18%; text-align:center;" class="t-bold">${qty}</td>
+          <td style="width:66%;">${Utils.escapeHtml(name)}</td>
+          <td style="width:16%; text-align:center;"><span class="t-check"></span></td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="t-center">
+        <div class="t-title">${Utils.escapeHtml(Utils.company.name)}</div>
+        <div class="t-bold">DELIVERY NOTE</div>
+        <div class="t-sub">${Utils.escapeHtml(branch.name || '')}</div>
+      </div>
+      <hr class="t-hr" />
+      <table class="t-meta" style="width:100%;">
+        <tr><td><strong>DN No:</strong> ${dnNo}</td></tr>
+        <tr><td><strong>Invoice Ref:</strong> ${invNo}</td></tr>
+        <tr><td><strong>Date:</strong> ${dateStr}</td></tr>
+        <tr><td><strong>Customer:</strong> ${Utils.escapeHtml(customerName)}</td></tr>
+        ${customerKRA && customerKRA !== 'N/A' ? `<tr><td><strong>PIN NO.:</strong> ${Utils.escapeHtml(customerKRA)}</td></tr>` : ''}
+        <tr><td><strong>Status:</strong> DISPATCHED</td></tr>
+      </table>
+      <hr class="t-hr" />
+      <table class="t-table">
+        <thead>
+          <tr>
+            <th style="width:18%; text-align:center;">Qty</th>
+            <th style="width:66%;">Item Description</th>
+            <th style="width:16%; text-align:center;">Chk</th>
+          </tr>
+        </thead>
+        <tbody>${rows || '<tr><td colspan="3" class="t-center">No items</td></tr>'}</tbody>
+      </table>
+      <hr class="t-hr" />
+      <div style="font-size:10px; margin-top:4px;">
+        Total Lines: <strong>${items.length}</strong><br>
+        Tel: ${Utils.escapeHtml(phone)}
+      </div>
+      <hr class="t-hr" />
+      <div style="font-size:10px; line-height:1.9; margin-top:6px;">
+        Vehicle / Driver: _________________<br>
+        Dispatched By: ${Utils.escapeHtml(sale.created_by || 'Store Keeper')}<br>
+        Received By: _____________________<br>
+        ID / Phone: ______________________<br>
+        Signature: _______________________
+      </div>
+      <div class="t-foot">
+        Goods received in good order &amp; condition.<br>
+        Printed at ${new Date().toLocaleString()}
+      </div>
+    `;
+  },
+
+  printThermalDeliveryNote(sale) {
+    const dnNo = (sale.id || '').slice(0, 8).toUpperCase();
+    PrintDocs.printThermalHTML(
+      PrintDocs.generateThermalDeliveryNoteHTML(sale),
+      `DeliveryNote_${dnNo}`
+    );
+  },
+
   printOrderSlips(sale) {
     const orderNo = (sale.id || '').slice(0, 8).toUpperCase();
     PrintDocs.printThermalHTML(
@@ -772,25 +849,25 @@ const PrintDocs = {
     const sale = PrintDocs._activePrintSale;
     if (!sale) return;
 
-    const docHTML = docType === 'invoice'
-      ? PrintDocs.generateInvoiceHTML(sale, copies)
-      : PrintDocs.generateDeliveryNoteHTML(sale, copies);
+    const singleHTML = docType === 'invoice'
+      ? PrintDocs.generateThermalTaxInvoiceHTML(sale)
+      : PrintDocs.generateThermalDeliveryNoteHTML(sale);
 
     const { close } = Utils.showModal({
-      title: `<i class="bi bi-file-earmark-pdf"></i> PDF Preview – ${docType === 'invoice' ? 'Tax Invoice' : 'Delivery Note'}`,
-      size: 'modal-lg',
+      title: `<i class="bi bi-receipt"></i> Thermal Preview – ${docType === 'invoice' ? 'Tax Invoice' : 'Delivery Note'}`,
+      size: 'modal-md',
       content: `
         <div style="max-height:75vh; overflow-y:auto; background:#475569; padding:20px; border-radius:8px;">
-          <div id="pdfRenderArea" style="background:white; max-width:760px; margin:0 auto; box-shadow:0 8px 30px rgba(0,0,0,0.3); border-radius:4px; padding:20px;">
+          <div id="pdfRenderArea" style="background:white; width:302px; max-width:100%; margin:0 auto; box-shadow:0 8px 30px rgba(0,0,0,0.3); padding:12px;">
             <style>${PrintDocs.printStyles}</style>
-            ${docHTML}
+            ${singleHTML}
           </div>
         </div>
       `,
       footer: `
         <button class="btn btn-outline" id="btnClosePreview">Close Preview</button>
         <button class="btn btn-outline" id="btnDownloadPDF"><i class="bi bi-download"></i> Download PDF</button>
-        <button class="btn btn-primary" id="btnPrintFromPreview"><i class="bi bi-printer"></i> Print Document</button>
+        <button class="btn btn-primary" id="btnPrintFromPreview"><i class="bi bi-printer"></i> Print Thermal</button>
       `
     });
 
@@ -820,19 +897,30 @@ const PrintDocs = {
     }
   },
 
+
   executePrint(passedSale, docType = 'invoice', copies = 1) {
     const sale = passedSale || PrintDocs._activePrintSale;
     if (!sale) return;
     document.querySelector('.modal-overlay')?.remove();
 
-    const html = docType === 'invoice'
-      ? PrintDocs.generateInvoiceHTML(sale, copies)
-      : PrintDocs.generateDeliveryNoteHTML(sale, copies);
-    const prefix = docType === 'invoice' ? 'Invoice' : 'DeliveryNote';
-    PrintDocs.printHTML(html, `${prefix}_${(sale.id || '').slice(0, 8)}`);
+    const prefix = docType === 'invoice' ? 'Receipt' : 'DeliveryNote';
+    const orderNo = (sale.id || '').slice(0, 8).toUpperCase();
+    const generate = () => docType === 'invoice'
+      ? PrintDocs.generateThermalTaxInvoiceHTML(sale)
+      : PrintDocs.generateThermalDeliveryNoteHTML(sale);
+
+    // Print requested number of separate 80mm copies sequentially via iframe
+    const printNext = (remaining) => {
+      if (remaining <= 0) return;
+      PrintDocs.printThermalHTML(
+        generate(),
+        `${prefix}_${orderNo}`,
+        remaining > 1 ? () => printNext(remaining - 1) : undefined
+      );
+    };
+    printNext(Math.max(1, parseInt(copies, 10) || 1));
   }
 };
-
 // Keep Utils.* working seamlessly for all existing modules
 if (typeof Utils !== 'undefined') {
   Object.assign(Utils, PrintDocs);
