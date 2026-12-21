@@ -114,7 +114,7 @@ function buildSidebar() {
     },
     {
       page: 'pending-payments',
-      label: 'Credit Alerts',
+      label: 'Pending Orders',
       icon: 'bi-shield-check'
     }
   ];
@@ -247,7 +247,7 @@ async function loadPage(page) {
     if (page === 'pos' && window.POS) {
       await window.POS.render();
     }
-    else if (page === 'pending orders' && window.AdminPayments) {
+    else if (page === 'pending-payments' && window.AdminPayments) {
       await AdminPayments.render();
     }
     else if (page === 'reports' && window.Reports) {
