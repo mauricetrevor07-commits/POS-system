@@ -665,6 +665,14 @@ const PrintDocs = {
     `;
   },
 
+  _parseItems(sales) {
+    let items = sale?.items || [];
+    if (typeof items === 'string') {
+      try {items = json.parse(items); } catch (_) {items = []; }
+    }
+    return Array.isArray(items) ? items : [];
+  },
+
   // 4) Thermal Delivery Note (80mm format matching Packing Slip & Sales Order)
   generateThermalDeliveryNoteHTML(sale) {
     const items = PrintDocs._parseItems(sale);
