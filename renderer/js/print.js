@@ -432,11 +432,23 @@ const PrintDocs = {
     .t-table td { padding: 3px 2px; vertical-align: top; }
   `,
 
-  printThermalHTML(html, title, onDone = null) {
-    const win = window.open('', '_blank', 'width=380,height=700');
-    if (!win) return Utils.toast('Please allow popups to print thermal receipts', 'warning');
+  printThermalHTML(html, title, onDone) {
 
-    win.document.write(`
+    document.getElementById('thermalPrintFrame')?.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'thermalPrintFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`
       <!DOCTYPE html>
       <html>
       <head>
@@ -446,15 +458,21 @@ const PrintDocs = {
       <body>${html}</body>
       </html>
     `);
-    win.document.close();
-    win.focus();
-    win.onload = () => {
-      win.print();
-      win.onafterprint = () => {
-        win.close();
-        if (typeof onDone === 'function') onDone();
-      };
+    doc.close();
+  
+    let doneCalled = false;
+    const finish = () => {
+      if (doneCalled) return;
+      doneCalled = true;
+      setTimeout(() => iframe.remove(), 500);
+      if (typeof onDone === 'function') onDone();
     };
+
+    iframe.contentWindow.onafterprint = finish;
+    setTimeout(() => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    }, 200);
   },
 
   generateThermalPackingSlipHTML(sale) {
@@ -648,12 +666,17 @@ const PrintDocs = {
   },
 
   printOrderSlips(sale) {
-    const orderCode = (sale.id || '').slice(0, 8).toUpperCase();
-    PrintDocs.printThermalHTML(PrintDocs.generateThermalPackingSlipHTML(sale), `PackingSlip_${orderCode}`, () => {
-      setTimeout(() => {
-        PrintDocs.printThermalHTML(PrintDocs.generateThermalSalesOrderHTML(sale), `SalesOrder_${orderCode}`);
-      }, 250);
-    });
+    const orderNo = (sale.id || '').slice(0, 8).toUpperCase();
+    PrintDocs.printThermalHTML(
+      PrintDocs.generateThermalPackingSlipHTML(sale),
+       `PackingSlip_${orderNo}`,
+        () => {
+        PrintDocs.printThermalHTML(
+          PrintDocs.generateThermalSalesOrderHTML(sale),
+           `SalesOrder_${orderNo}`
+          );
+      }
+    );
   },
 
   printThermalInvoice(sale) {
