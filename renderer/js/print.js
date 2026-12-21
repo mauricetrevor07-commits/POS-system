@@ -665,7 +665,7 @@ const PrintDocs = {
     `;
   },
 
-  _parseItems(sales) {
+  _parseItems(sale) {
     let items = sale?.items || [];
     if (typeof items === 'string') {
       try {items = json.parse(items); } catch (_) {items = []; }
