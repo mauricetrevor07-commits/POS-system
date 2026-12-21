@@ -289,14 +289,17 @@ async function init() {
       try {
         await query(`
           CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_payment_reference
-          ON sales (UPPER(TRIM(payment_reference))))
+          ON sales (UPPER(TRIM(payment_reference)))
           WHERE payment_reference IS NOT NULL
            AND TRIM(payment_reference) <> ''
            AND UPPER(TRIM(payment_reference)) NOT IN ('N/A', 'CASH', 'NONE')
+           AND UPPER(TRIM(payment_reference)) NOT LIKE 'MPESA-%'
            AND payment_status <> 'rejected'
            AND status <> 'cancelled'
            `);
-      } catch (_) {}
+      } catch (err) {
+        console.warn('Could not create idx_unique_payment_reference (check for duplicate refs in sales):', err.message);
+      }
 
   // ── Database Performance Indexes ──────
   const indexes = [
@@ -307,15 +310,7 @@ async function init() {
     "CREATE INDEX IF NOT EXISTS idx_sales_idempotency ON sales(idempotency_key)" // 👈 Index for fast idempotency checks
   ];
   for (const idx of indexes) {
-    try { await query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_payment_reference
-      ON sales (UPPER(TRIM(payment_reference)))
-      WHERE payment_reference IS NOT NULL
-       AND TRIM(payment_reference) <> ''
-       AND UPPER(TRIM(payment_reference)) NOT IN ('N/A', 'CASH', 'NONE')
-       AND payment_status <> 'rejected'
-       AND status <> 'cancelled'
-       `); } catch (_) {}
+    try { await query(idx); } catch (_) {}
   }
 
   console.log('Database tables & performance indexes verified.');

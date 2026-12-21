@@ -25,7 +25,7 @@ router.get('/pending', authMiddleware, async (req, res) => {
     const isAdmin = req.user.role === 'admin';
     const userBranch = req.user.branch_id || 1;
     const params = [];
-    let whereClause = `WHERE s.payment_status = 'pending_payment`;
+    let whereClause = `WHERE s.payment_status = 'pending_payment'`;
     if (!isAdmin) {
       whereClause += `AND s.branch_id = $1`;
       params.push(userBranch);
