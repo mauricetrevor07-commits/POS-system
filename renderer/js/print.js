@@ -521,57 +521,87 @@ const PrintDocs = {
   },
 
   generateThermalSalesOrderHTML(sale) {
-    const items = sale.items || [];
+    const items = PrintDocs._parseItems(sale);
     const orderNo = (sale.id || '').slice(0, 8).toUpperCase();
-    const dateStr = new Date(sale.timestamp || Date.now()).toLocaleString();
-    const subtotal = parseFloat(sale.subtotal || 0);
-    const vatAmt = parseFloat(sale.vat_amount || 0);
-    const total = parseFloat(sale.total || (subtotal + vatAmt));
+    const dateObj = new Date(sale.timestamp || Date.now());
+    const dateStr = dateObj.toLocaleDateString();
+    const timeStr = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const customerName = sale.customer_name || sale.customerName || 'Walk-in Customer';
+    const netTotal = parseFloat(sale.total || 0);
+
+    const rawMethod = (sale.paymentmethod || sale.paymentMethod || 'cash').toLowerCase();
+    const isMpesa = rawMethod === 'mobile_money' || rawMethod === 'mpesa' || rawMethod === 'split';
+    const isCash = rawMethod === 'cash' || rawMethod === 'split';
+    const methodLabel = rawMethod === 'mobile_money' || rawMethod === 'mpesa'
+      ? 'M-PESA (Paybill)'
+      : rawMethod === 'split'
+        ? 'SPLIT (Cash + M-PESA)'
+        : rawMethod.toUpperCase();
+
+    const mpesaRef = sale.payment_reference && sale.payment_reference.trim()
+      ? Utils.escapeHtml(sale.payment_reference.trim())
+      : '__________________';
 
     const rows = items.map(it => {
-      const name = it.productname || it.productName || it.name || 'Item';
-      const qty = parseFloat(it.quantity || 1);
-      const price = parseFloat(it.price || 0);
+      const name = it.productname || it.productName || it.name || it.product_name || 'Item';
+      const qty = parseFloat(it.quantity || it.qty || 1);
+      const price = parseFloat(it.unit_price || it.price || it.unitprice || 0);
       return `
         <tr>
-          <td style="width:12%;">${qty}</td>
-          <td style="width:48%;">${Utils.escapeHtml(name)}</td>
-          <td class="t-right" style="width:20%;">${Utils.formatCurrency(price)}</td>
-          <td class="t-right" style="width:20%;">${Utils.formatCurrency(qty * price)}</td>
+          <td style="width:10%;">${qty}</td>
+          <td style="width:46%;">${Utils.escapeHtml(name)}</td>
+          <td style="width:21%;" class="t-right">${Utils.formatCurrency(price)}</td>
+          <td style="width:23%;" class="t-right">${Utils.formatCurrency(qty * price)}</td>
         </tr>
       `;
     }).join('');
 
     return `
-      <div class="t-slip">
-        <div class="t-center">
-          <div class="t-title">${Utils.escapeHtml(Utils.company.name)}</div>
-          <div class="t-subtitle">Sales Order</div>
-        </div>
-        <table class="t-meta">
-          <tr><td>Order No:</td><td class="t-bold">${orderNo}</td></tr>
-          <tr><td>Date:</td><td>${dateStr}</td></tr>
-          <tr><td>Customer:</td><td>${Utils.escapeHtml(sale.customer_name || 'Walk-in Customer')}</td></tr>
-        </table>
-        <div class="t-hr"></div>
-        <table class="t-table">
-          <thead><tr><th>Qty</th><th>Item</th><th class="t-right">Price</th><th class="t-right">Sub Total</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-        <div class="t-hr"></div>
-        <table class="t-meta">
-          <tr><td class="t-right">Sub Total (Excl. VAT):</td><td class="t-right" style="width:35%;">${Utils.formatCurrency(subtotal)}</td></tr>
-          <tr><td class="t-right">VAT (16%):</td><td class="t-right">${Utils.formatCurrency(vatAmt)}</td></tr>
-          <tr class="t-bold" style="font-size:12px;"><td class="t-right">Net Total:</td><td class="t-right">KES ${Utils.formatCurrency(total)}</td></tr>
-        </table>
-        <div class="t-hr"></div>
-        <div>You were served by ${Utils.escapeHtml((sale.created_by || 'Staff').toUpperCase())}</div>
-        <div>Printed at ${new Date().toLocaleString()}</div>
-        <div class="t-center" style="margin-top:6px; font-size:10px;">Present this slip at the Cashier Counter</div>
+      <div class="t-center">
+        <div class="t-title">Sales Order</div>
+        <div class="t-sub">${Utils.escapeHtml(Utils.company.name)}</div>
+      </div>
+      <hr class="t-hr" />
+      <table class="t-meta" style="width:100%;">
+        <tr><td>Order No: ${orderNo}</td></tr>
+        <tr><td>Date: ${dateStr} ${timeStr}</td></tr>
+        <tr><td>Customer: ${Utils.escapeHtml(customerName)}</td></tr>
+      </table>
+      <hr class="t-hr" />
+      <table class="t-table">
+        <thead>
+          <tr>
+            <th style="width:10%;">Qty</th>
+            <th style="width:46%;">Item</th>
+            <th style="width:21%;" class="t-right">Price</th>
+            <th style="width:23%;" class="t-right">Sub Total</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <hr class="t-hr" />
+      <div class="t-right t-bold" style="font-size:12px;">
+        Net Total: KES ${Utils.formatCurrency(netTotal)}
+      </div>
+      <hr class="t-hr" />
+      <table class="t-meta" style="width:100%; line-height:1.6;">
+        <tr><td><strong>Payment Method:</strong> ${Utils.escapeHtml(methodLabel)}</td></tr>
+        ${isMpesa ? `
+          <tr><td><strong>Paybill Acc No:</strong> ${Utils.escapeHtml(customerName)}</td></tr>
+          <tr><td><strong>Trans. Code:</strong> ${mpesaRef}</td></tr>
+          <tr><td><strong>Time:</strong> ${timeStr}</td></tr>
+        ` : ''}
+        ${isCash ? `
+          <tr><td style="padding-top:6px;"><strong>Cash Received:</strong> __________________</td></tr>
+        ` : ''}
+      </table>
+      <div class="t-foot" style="text-align:left; margin-top:10px;">
+        You were served by ${Utils.escapeHtml(sale.created_by || 'Staff')}<br>
+        Printed at ${new Date().toLocaleString()}<br>
+        <div class="t-center" style="margin-top:6px;">Present this slip to the cashier for payment.</div>
       </div>
     `;
   },
-
   generateThermalTaxInvoiceHTML(sale) {
     const items = sale.items || [];
     const saleNo = (sale.id || '').slice(0, 8).toUpperCase();
