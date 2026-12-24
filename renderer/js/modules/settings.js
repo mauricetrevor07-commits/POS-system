@@ -278,4 +278,15 @@ const Settings = {
 
 };
 
+const footerInp = document.getElementById('invoiceFooterInput');
+if (footerInp) {
+  footerInp.value = window.invoiceFooterMessage || localStorage.getItem('invoiceFooterMessage') || 'Asante sana for shopping with us!';
+}
+document.getElementById('btnSaveInvoiceFooter')?.addEventListener('click', () => {
+  const msg = footerInp.value.trim() || 'Asante sana for shopping with us!';
+  window.invoiceFooterMessage = msg;
+  localStorage.setItem('invoiceFooterMessage', msg);
+  Utils.toast('Invoice footer message saved!', 'success');
+});
+
 window.Settings = Settings;

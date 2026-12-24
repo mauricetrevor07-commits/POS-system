@@ -333,6 +333,8 @@ const POS = {
     const cashInp = document.getElementById('modalCashPortion');
     const mpesaInp = document.getElementById('modalMpesaPortion');
     let autoMpesaRef = null;
+    let stkConfirmed = false;
+    let stkInProgress = false;
 
     methodSelect.addEventListener('change', () => {
       const m = methodSelect.value;
@@ -341,6 +343,7 @@ const POS = {
       if (m === 'split') {
         cashInp.value = '';
         mpesaInp.value = total;
+        stkConfirmed = false;
       }
     });
 
@@ -357,6 +360,8 @@ const POS = {
       const stkAmount = methodSelect.value === 'split' ? (parseFloat(mpesaInp.value) || 0) : total;
       if (!phone) return Utils.toast('Enter customer phone number first', 'warning');
 
+      stkInProgress = true;
+      stkConfirmed = false;
       btn.disabled = true;
       btn.textContent = 'Sending STK...';
       try {
@@ -364,13 +369,16 @@ const POS = {
           method: 'POST',
           body: JSON.stringify({ phone, amount: stkAmount })
         });
-        Utils.toast(res.CustomerMessage, 'success');
         autoMpesaRef = res.simulated_receipt;
+        stkConfirmed = true;
         const statusEl = document.getElementById('stkDemoStatus');
-        if (statusEl) statusEl.textContent = `Demo prompt sent (Ref: ${autoMpesaRef})`;
+        if (statusEl) statusEl.textContent = `Prompt completed (Ref: ${autoMpesaRef})`;
+        Utils.toast(res.CustomerMessage, 'success');
       } catch (err) {
+        stkConfirmed = false;
         Utils.toast(err.message, 'danger');
       } finally {
+        stkInProgress = false;
         btn.disabled = false;
         btn.textContent = 'Prompt Customer';
       }
@@ -381,6 +389,14 @@ const POS = {
     document.getElementById('btnConfirmSubmitOrder').addEventListener('click', async (e) => {
       const btn = e.target;
       const method = methodSelect.value;
+      if (method === 'mobile_money' || method === 'split') {
+        if (stkInProgress) {
+          return Utils.toast('M-PESA prompt is still in progress. Please wait.', 'warning');
+        }
+        if (!stkConfirmed) {
+          return Utils.toast('Complete the M-PESA prompt before submitting & printing.', 'warning');
+        } 
+      }
       let cash_amount = 0;
       let mpesa_amount = 0;
 

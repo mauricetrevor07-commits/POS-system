@@ -513,7 +513,7 @@ const PrintDocs = {
         </table>
         <div class="t-hr"></div>
         <div style="font-size:10px;">
-          Picked By: _______________________<br><br>
+          Packed By: _______________________<br><br>
           Verified By: _____________________
         </div>
       </div>
@@ -688,7 +688,7 @@ const PrintDocs = {
         </div>
         <div class="t-hr"></div>
         <div class="t-center" style="font-size:10px;">
-          Asante sana for shopping with us!<br>
+          ${Utils.escapeHtml(window.invoiceFooterMessage || localStorage.getItem('invoiceFooterMessage') || 'Asante sana for shopping with us!').replace(/\n/g, '<br>')}</div>
           Goods once sold are not returnable without prior authorization.
         </div>
       </div>
