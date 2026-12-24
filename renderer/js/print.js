@@ -587,7 +587,7 @@ const PrintDocs = {
       <table class="t-meta" style="width:100%; line-height:1.6;">
         <tr><td><strong>Payment Method:</strong> ${Utils.escapeHtml(methodLabel)}</td></tr>
         ${isMpesa ? `
-          <tr><td><strong>Paybill Acc No:</strong> ${Utils.escapeHtml(customerName)}</td></tr>
+          <tr><td><strong>Paybill Acc No:</strong> ${sale.mpesa_account_no ? Utils.escapeHtml(sale.mpesa_account_no) : '_______________'}</td></tr>
           <tr><td><strong>Trans. Code:</strong> ${mpesaRef}</td></tr>
           <tr><td><strong>Time:</strong> ${timeStr}</td></tr>
         ` : ''}
@@ -616,6 +616,7 @@ const PrintDocs = {
     const mpesaAmt = parseFloat(sale.mpesa_amount || 0);
     const cashTendered = parseFloat(sale.cash_tendered || cashAmt);
     const changeGiven = parseFloat(sale.change_given || 0);
+    const footerMsg = localStorage.getItem('invoiceFooterMessage') || 'Asante sana for shopping with us!';
 
     const rows = items.map(it => {
       const name = it.productname || it.productName || it.name || 'Item';
@@ -643,7 +644,6 @@ const PrintDocs = {
           <tr><td style="width:35%;">Sale No</td><td>: <strong>${saleNo}</strong></td></tr>
           <tr><td>Served By</td><td>: ${Utils.escapeHtml(sale.created_by || 'Staff')}</td></tr>
           <tr><td>Customer</td><td>: ${Utils.escapeHtml(sale.customer_name || 'Walk-in Customer')}</td></tr>
-          <tr><td>PIN NO.</td><td>: ${Utils.escapeHtml(sale.customer_kra_pin || 'N/A')}</td></tr>
           <tr><td colspan="2">${dateStr}</td></tr>
         </table>
         <div class="t-hr"></div>
@@ -672,11 +672,6 @@ const PrintDocs = {
           <tr class="t-bold"><td>TOTAL (KES)</td><td class="t-right">${Utils.formatCurrency(total)}</td></tr>
         </table>
         <div class="t-hr"></div>
-        <table class="t-meta">
-          <tr><td>PIN NO.</td><td>: ${Utils.escapeHtml(Utils.company.pin || 'P051234567Z')}</td></tr>
-          <tr><td>Telephone</td><td>: ${Utils.escapeHtml(phone)}</td></tr>
-        </table>
-        <div class="t-hr"></div>
         <div style="font-size:11px;">
           <div><strong>MPESA Amount &amp; Ref:</strong></div>
           <div>${mpesaAmt > 0 ? `KES ${Utils.formatCurrency(mpesaAmt)} (${Utils.escapeHtml(sale.payment_reference || 'PAID')})` : '-'}</div>
@@ -688,7 +683,7 @@ const PrintDocs = {
         </div>
         <div class="t-hr"></div>
         <div class="t-center" style="font-size:10px;">
-          ${Utils.escapeHtml(window.invoiceFooterMessage || localStorage.getItem('invoiceFooterMessage') || 'Asante sana for shopping with us!').replace(/\n/g, '<br>')}</div>
+          ${Utils.escapeHtml(footerMsg).replace(/\n/g, '<br>')}</div>
           Goods once sold are not returnable without prior authorization.
         </div>
       </div>

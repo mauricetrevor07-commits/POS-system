@@ -280,9 +280,11 @@ const Settings = {
 
 const footerInp = document.getElementById('invoiceFooterInput');
 if (footerInp) {
-  footerInp.value = window.invoiceFooterMessage || localStorage.getItem('invoiceFooterMessage') || 'Asante sana for shopping with us!';
+  footerInp.value = localStorage.getItem('invoiceFooterMessage') || 'Asante sana for shopping with us!';
 }
-document.getElementById('btnSaveInvoiceFooter')?.addEventListener('click', () => {
+document.getElementById('btnSaveInvoiceFooter')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('invoiceFooterInput');
   const msg = footerInp.value.trim() || 'Asante sana for shopping with us!';
   window.invoiceFooterMessage = msg;
   localStorage.setItem('invoiceFooterMessage', msg);
