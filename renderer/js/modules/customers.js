@@ -80,9 +80,7 @@ const Customers = {
 
       const cType = (c.customer_type || 'retailer').toLowerCase();
       let typeBadge = '<span class="badge badge-neutral">Retailer</span>';
-      if (cType === 'distributor') {
-        typeBadge = '<span class="badge" style="background:rgba(124,58,237,0.15); color:#7c3aed; font-weight:600;"><i class="bi bi-diagram-3"></i> Distributor</span>';
-      } else if (cType === 'wholesaler') {
+      if (cType === 'wholesaler') {
         typeBadge = '<span class="badge" style="background:rgba(2,132,199,0.15); color:#0284c7; font-weight:600;"><i class="bi bi-box-seam"></i> Wholesaler</span>';
       }
 
@@ -127,7 +125,6 @@ const Customers = {
             <select id="custType" class="form-control">
               <option value="retailer" ${currentType === 'retailer' ? 'selected' : ''}>Retailer</option>
               <option value="wholesaler" ${currentType === 'wholesaler' ? 'selected' : ''}>Wholesaler</option>
-              <option value="distributor" ${currentType === 'distributor' ? 'selected' : ''}>Distributor</option>
             </select>
           </div>
         </div>

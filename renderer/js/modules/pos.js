@@ -82,14 +82,11 @@ const POS = {
     if (this.customPrices[product.id] !== undefined) {
       return parseFloat(this.customPrices[product.id]);
     }
-    // 2. Check customer tier (wholesaler / distributor)
+    // 2. Check customer tier (wholesaler )
     const customer = this.customers.find(c => c.id === this.selectedCustomer);
     const tier = (customer?.customer_type || 'retailer').toLowerCase();
     if (tier === 'wholesaler' && product.wholesale_price) {
       return parseFloat(product.wholesale_price);
-    }
-    if (tier === 'distributor' && product.distributor_price) {
-      return parseFloat(product.distributor_price);
     }
     return parseFloat(product.price || 0);
   },
