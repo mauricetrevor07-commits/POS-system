@@ -181,6 +181,9 @@ const POS = {
         productId: product.id,
         name: product.name,
         price: effectivePrice,
+        basePrice: effectivePrice,
+        min_Price: product.min_price ?? null,
+        max_price: product.max_price ?? null,
         quantity: 1
       });
     }
@@ -198,6 +201,35 @@ const POS = {
     this.updateCartDisplay();
   },
 
+  getPriceBounds(item) {
+  const base = parseFloat(item.basePrice ?? item.price ?? 0);
+  // Uses product min_price / max_price if set by admin, otherwise falls back to admin range % (default ±15%)
+  const pct = parseFloat(localStorage.getItem('maxPriceVariancePct') || '15') / 100;
+  const min = item.min_price !== undefined && item.min_price !== null
+    ? parseFloat(item.min_price)
+    : Math.round(base * (1 - pct) * 100) / 100;
+  const max = item.max_price !== undefined && item.max_price !== null
+    ? parseFloat(item.max_price)
+    : Math.round(base * (1 + pct) * 100) / 100;
+  return { min, max };
+},
+
+setPrice(index, rawValue) {
+  const item = this.cart[index];
+  if (!item) return;
+  const entered = parseFloat(rawValue);
+  if (isNaN(entered) || entered <= 0) return this.updateCartDisplay();
+
+  const { min, max } = this.getPriceBounds(item);
+  if (entered < min || entered > max) {
+    Utils.toast(`Price must be between KES ${Utils.formatCurrency(min)} and KES ${Utils.formatCurrency(max)}.`, 'warning');
+    item.price = Math.min(max, Math.max(min, entered));
+  } else {
+    item.price = Math.round(entered * 100) / 100;
+  }
+  this.updateCartDisplay();
+},
+
   removeFromCart(index) {
     this.cart.splice(index, 1);
     this.updateCartDisplay();
@@ -209,6 +241,7 @@ const POS = {
     const subEl = document.getElementById('cartSubtotal');
     const vatEl = document.getElementById('cartVatAmount');
     const countEl = document.getElementById('cartItemCount');
+    const { min, max } = this.getPriceBounds(item);
     if (!cartItems || !totalEl) return;
 
     const totalItems = this.cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -235,13 +268,15 @@ const POS = {
             <span class="cart-item-title">${Utils.escapeHtml(item.name)}</span>
             <span class="cart-item-qty">@ KES ${Utils.formatCurrency(item.price)}</span>
           </div>
-          <input type="number"
-                 min="0"
+          <input type="number" 
+                 min="${min}"
+                 max="${max}"
                  step="any"
-                 value="${item.quantity}"
-                 onchange="POS.setQty(${idx}, this.value)"
+                 value="${item.price}"
+                 onchange="POS.setPrice(${idx}, this.value)"
                  onfocus="this.select()"
-                 aria-label="Quantity for ${Utils.escapeHtml(item.name)}"
+                 title="Allowed: KES ${Utils.formatCurrency(min)} - ${Utils.formatCurrency(max)}"
+                 aria-label="Unit price for ${Utils.escapeHtml(item.name)}"
                  style="width:58px; padding:4px 6px; text-align:center; font-weight:700; font-size:0.88rem; border:1px solid var(--border); border-radius:6px; background:var(--bg-body); color:var(--text-main);" />
           <span class="cart-item-price">KES ${Utils.formatCurrency(lineTotal)}</span>
           <button type="button" class="btn btn-danger btn-sm" onclick="POS.removeFromCart(${idx})" style="padding:2px 6px;">&times;</button>
@@ -347,11 +382,18 @@ const POS = {
       }
     });
 
-    // Auto-balance split amounts when cashier types Cash portion
+    // Cash -> auto-calculates M-Pesa
     cashInp.addEventListener('input', () => {
-      const c = parseFloat(cashInp.value) || 0;
+      const c = Math.min(total, Math.max(0, parseFloat(cashInp.value) || 0));
       mpesaInp.value = Math.max(0, Math.round((total - c) * 100) / 100);
     });
+
+    // M-Pesa -> auto-calculates Cash (vice versa)
+    mpesaInp.addEventListener('input', () => {
+      const m = Math.min(total, Math.max(0, parseFloat(mpesaInp.value) || 0));
+      cashInp.value = Math.max(0, Math.round((total - m) * 100) / 100);
+    });
+
 
     // Daraja STK Push Example Trigger
     document.getElementById('btnSendStkDemo')?.addEventListener('click', async (e) => {
