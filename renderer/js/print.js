@@ -325,7 +325,15 @@ const PrintDocs = {
     return fullHTML;
   },
 
-  generateTransferNoteHTML(transfer, copiesCount = 1) {
+ generateTransferNoteHTML(transfer, copiesCount = 1) {
+    const items = transfer.items || [];
+    const trNum = `TRF-${(transfer.id || '').slice(0, 8).toUpperCase()}`;
+    const dateStr = new Date(transfer.created_at || Date.now()).toLocaleString();
+    const fromName = transfer.from_branch_name || `Branch ${transfer.from_branch_id}`;
+    const toName = transfer.to_branch_name || `Branch ${transfer.to_branch_id}`;
+    const headerHTML = PrintDocs.getCompanyHeaderHTML(false);
+    
+
     const printedBy = (typeof currentUser !== 'undefined' && currentUser?.username) || localStorage.getItem('username') || 'System User';
     const printedAt = new Date().toLocaleString();
 
@@ -338,7 +346,7 @@ const PrintDocs = {
         <tr>
           <td class="text-center">${idx + 1}</td>
           <td><strong>${Utils.escapeHtml(name)}</strong>${sku ? `<div style="font-size:10px;color:#64748b;">SKU: ${Utils.escapeHtml(sku)}</div>` : ''}</td>
-          <td class="text-center"><strong>${qty}</strong></td>
+          <td class="text-centre"><strong>${qty}</strong></td>
           <td class="text-centre">${Utils.escapeHtml(condition)}</td>
         </tr>
       `;
