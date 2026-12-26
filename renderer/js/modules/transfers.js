@@ -10,12 +10,11 @@
     try {
       const response = await fetch('/templates/transfers.html');
       if (!response.ok) throw new Error('Transfers template not found');
-      
+
       container.innerHTML = await response.text();
-      
+
       this.attachEvents();
       await this.load();
-      
     } catch (error) {
       console.error(error);
       container.innerHTML = `<p style="color:red; padding:20px;">Failed to load Transfers: ${error.message}</p>`;
@@ -27,8 +26,23 @@
     document.getElementById('btnRefreshTransfers')?.addEventListener('click', () => this.load());
     document.getElementById('btnNewTransfer')?.addEventListener('click', () => this.showNewTransferModal());
 
-    // Filters
-    document.getElementById('transferSearch')?.addEventListener('input', () => this.applyFilter());
+    // Live Search & Suggestion Dropdown
+    const searchInput = document.getElementById('transferSearch');
+    const dropdown = document.getElementById('transferSearchSuggestions');
+
+    searchInput?.addEventListener('input', () => {
+      this.applyFilter();
+      this.renderSearchSuggestions(searchInput.value.trim());
+    });
+    searchInput?.addEventListener('focus', () => {
+      if (searchInput.value.trim()) this.renderSearchSuggestions(searchInput.value.trim());
+    });
+    document.addEventListener('click', (e) => {
+      if (!searchInput?.contains(e.target) && !dropdown?.contains(e.target)) {
+        if (dropdown) dropdown.style.display = 'none';
+      }
+    });
+
     document.getElementById('transferStatusFilter')?.addEventListener('change', () => this.applyFilter());
 
     // Table Buttons (Event Delegation)
@@ -55,10 +69,16 @@
         DB._fetch('/api/branches').catch(() => [{ id: 1, name: 'Branch 1' }, { id: 2, name: 'Branch 2' }]),
         DB._fetch('/api/products')
       ]);
-      
+
       this.transfers = transfers || [];
       this.branches = branches || [];
       this.products = products || [];
+
+      if (localStorage.getItem('userRole') === 'admin') {
+        DB._fetch('/api/transfers/mark-seen', { method: 'PUT' }).catch(() => {});
+        const tbadge = document.getElementById('transferAlertBadge');
+        if (tbadge) tbadge.style.display = 'none';
+      }
 
       this.updateKPIs();
       this.applyFilter();
@@ -104,6 +124,49 @@
     this.renderTable(filtered);
   },
 
+  renderSearchSuggestions(query) {
+    const dropdown = document.getElementById('transferSearchSuggestions');
+    if (!dropdown) return;
+    const q = (query || '').toLowerCase().trim();
+    if (!q) {
+      dropdown.style.display = 'none';
+      return;
+    }
+
+    const matches = this.transfers.filter(t => {
+      const id = (t.id || '').toLowerCase();
+      const fromName = (t.from_branch_name || '').toLowerCase();
+      const toName = (t.to_branch_name || '').toLowerCase();
+      const createdBy = (t.created_by || '').toLowerCase();
+      const itemsStr = (t.items || []).map(i => (i.product_name || '').toLowerCase()).join(' ');
+      return id.includes(q) || fromName.includes(q) || toName.includes(q) || createdBy.includes(q) || itemsStr.includes(q);
+    }).slice(0, 8);
+
+    if (!matches.length) {
+      dropdown.innerHTML = '<div style="padding:10px 14px; font-size:0.85rem; color:var(--text-muted);">No matching transfers found.</div>';
+      dropdown.style.display = 'block';
+      return;
+    }
+
+    dropdown.innerHTML = matches.map(t => `
+      <div class="trf-suggest-item" data-id="${t.id}" style="padding:10px 14px; border-bottom:1px solid var(--border,#f1f5f9); cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <strong>TRF-${t.id.slice(0, 8).toUpperCase()}</strong>
+          <div style="font-size:0.75rem; color:var(--text-muted);">${Utils.escapeHtml(t.from_branch_name || `Branch ${t.from_branch_id}`)} &rarr; ${Utils.escapeHtml(t.to_branch_name || `Branch ${t.to_branch_id}`)}</div>
+        </div>
+        <span class="badge badge-neutral">${(t.status || '').toUpperCase()}</span>
+      </div>
+    `).join('');
+    dropdown.style.display = 'block';
+
+    dropdown.querySelectorAll('.trf-suggest-item').forEach(el => {
+      el.addEventListener('click', () => {
+        dropdown.style.display = 'none';
+        this.printVoucher(el.dataset.id);
+      });
+    });
+  },
+
   renderTable(list) {
     const container = document.getElementById('transfersListContainer');
     if (!container) return;
@@ -113,14 +176,14 @@
         <div style="padding:40px; text-align:center; color:var(--text-muted);">
           <i class="bi bi-arrow-left-right" style="font-size:2.5rem; color:var(--text-muted); display:block; margin-bottom:8px;"></i>
           <h4>No Stock Transfers Found</h4>
-          <p>Click "New Stock Transfer" above to dispatch items from one branch to another.</p>
+          <p>Click "New Transfer" above to dispatch items from one branch to another.</p>
         </div>
       `;
       return;
     }
 
     const role = (typeof currentUser !== 'undefined' && currentUser?.role) || localStorage.getItem('userRole') || 'staff';
-    const userBranch = (typeof currentUser !== 'undefined' && currentUser?.branch_id) || parseInt(localStorage.getItem('userBranchId') || '1');
+    const userBranch = (typeof currentUser !== 'undefined' && currentUser?.branch_id) || parseInt(localStorage.getItem('userBranchId') || '1', 10);
 
     const rows = list.map(t => {
       const isPending = t.status === 'pending';
@@ -133,7 +196,7 @@
       else if (isCancelled) statusBadge = '<span class="badge badge-danger"><i class="bi bi-x-circle"></i> Cancelled</span>';
 
       const itemsSummary = (t.items || []).map(i => `<strong>${Utils.escapeHtml(i.product_name || 'Item')}</strong> &times; ${i.quantity}`).join('<br>');
-      
+
       const canReceive = isPending && (role === 'admin' || userBranch === t.to_branch_id);
       const canCancel = isPending && (role === 'admin' || userBranch === t.from_branch_id || userBranch === t.to_branch_id);
 
@@ -184,7 +247,7 @@
             <th>Transfer # / Date</th>
             <th>Source Branch</th>
             <th>Destination Branch</th>
-            <th>Transferred Items & Qty</th>
+            <th>Transferred Items &amp; Qty</th>
             <th>Status</th>
             <th class="text-right">Actions</th>
           </tr>
@@ -196,10 +259,10 @@
 
   showNewTransferModal() {
     const role = (typeof currentUser !== 'undefined' && currentUser?.role) || localStorage.getItem('userRole') || 'staff';
-    const userBranch = (typeof currentUser !== 'undefined' && currentUser?.branch_id) || parseInt(localStorage.getItem('userBranchId') || '1');
+    const userBranch = (typeof currentUser !== 'undefined' && currentUser?.branch_id) || parseInt(localStorage.getItem('userBranchId') || '1', 10);
 
     const fromBranchSelect = role === 'admin'
-      ? `<select id="modalFromBranch" class="form-control" onchange="Transfers.onSourceBranchChange()">
+      ? `<select id="modalFromBranch" class="form-control">
           <option value="1" ${userBranch === 1 ? 'selected' : ''}>Branch 1 (Nairobi - KPCU Godowns)</option>
           <option value="2" ${userBranch === 2 ? 'selected' : ''}>Branch 2</option>
         </select>`
@@ -241,40 +304,38 @@
                 <i class="bi bi-plus-lg"></i> Add Another Item
               </button>
             </div>
-            <div id="transferItemsRows" style="display:flex; flex-direction:column; gap:10px;">
-              <!-- Rows injected here -->
-            </div>
+            <div id="transferItemsRows" style="display:flex; flex-direction:column; gap:10px;"></div>
           </div>
         </div>
       `,
       footer: `
         <button class="btn btn-secondary" onclick="document.querySelector('.modal-overlay')?.remove()">Cancel</button>
-        <button class="btn btn-primary" id="submitTransferBtn"><i class="bi bi-arrow-right-circle"></i> Dispatch Transfer</button>
+        <button class="btn btn-primary" id="submitTransferBtn"><i class="bi bi-printer"></i> Dispatch &amp; Print Transfer</button>
       `
     });
 
-    // Attach dynamic events for the modal
     document.getElementById('btnAddAnotherItem')?.addEventListener('click', () => this.addItemRow());
-    
-    // Add the first row
     this.addItemRow();
 
     document.getElementById('submitTransferBtn')?.addEventListener('click', async (e) => {
       const btn = e.target;
-      const fromBranch = parseInt(document.getElementById('modalFromBranch')?.value || userBranch);
-      const toBranch = parseInt(document.getElementById('modalToBranch')?.value);
+      const fromBranch = parseInt(document.getElementById('modalFromBranch')?.value || userBranch, 10);
+      const toBranch = parseInt(document.getElementById('modalToBranch')?.value, 10);
       const notes = document.getElementById('modalTransferNotes')?.value.trim();
 
-      if (fromBranch === toBranch) return Utils.toast('Source and destination branches cannot be the same', 'warning');
+      if (fromBranch === toBranch) {
+        return Utils.toast('Source and destination branches cannot be the same', 'warning');
+      }
 
       const rows = document.querySelectorAll('.transfer-item-row');
       const items = [];
       for (const r of rows) {
-        const prodId = r.querySelector('.transfer-prod-select')?.value;
+        const prodId = r.querySelector('.transfer-prod-id')?.value;
         const qty = parseFloat(r.querySelector('.transfer-qty-input')?.value || 0);
+        const condition = r.querySelector('.transfer-condition-select')?.value || 'Open';
         if (!prodId) continue;
         if (qty <= 0) return Utils.toast('Transfer quantity must be greater than 0', 'warning');
-        items.push({ product_id: prodId, quantity: qty });
+        items.push({ product_id: prodId, quantity: qty, condition });
       }
 
       if (!items.length) return Utils.toast('Please select at least one item to transfer', 'warning');
@@ -283,17 +344,24 @@
       btn.disabled = true;
 
       try {
-        await DB._fetch('/api/transfers', {
+        const createdTransfer = await DB._fetch('/api/transfers', {
           method: 'POST',
           body: JSON.stringify({ from_branch_id: fromBranch, to_branch_id: toBranch, notes, items })
         });
-        
+
         document.querySelector('.modal-overlay')?.remove();
-        Utils.toast('Stock transfer dispatched successfully!', 'success');
+        Utils.toast('Stock transfer initiated — printing transfer document...', 'success');
+
+        // Print the physical transfer document immediately on initiation
+        Utils.printHTML(
+          Utils.generateTransferNoteHTML(createdTransfer, 2),
+          `Transfer_${(createdTransfer.id || '').slice(0, 8)}`
+        );
+
         await this.load();
       } catch (error) {
         Utils.toast(error.message, 'danger');
-        btn.innerHTML = '<i class="bi bi-arrow-right-circle"></i> Dispatch Transfer';
+        btn.innerHTML = '<i class="bi bi-printer"></i> Dispatch & Print Transfer';
         btn.disabled = false;
       }
     });
@@ -307,19 +375,25 @@
     row.className = 'transfer-item-row';
     row.style.cssText = 'display:flex; gap:10px; align-items:center; background:var(--bg-body); padding:10px 12px; border-radius:8px; border:1px solid var(--border);';
 
-    const prodOptions = (this.products || []).map(p => {
-      return `<option value="${p.id}">${Utils.escapeHtml(p.name)} (Avail: ${p.stock || 0})</option>`;
-    }).join('');
-
     row.innerHTML = `
-      <div style="flex:3;">
-        <select class="form-control transfer-prod-select">
-          <option value="">-- Select Product --</option>
-          ${prodOptions}
-        </select>
+      <div style="flex:3; position:relative;">
+        <input type="hidden" class="transfer-prod-id" />
+        <input type="text" class="form-control transfer-prod-search" autocomplete="off" placeholder="Type product name or barcode..." />
+        <div class="transfer-prod-suggestions" style="
+          display:none; position:absolute; top:100%; left:0; right:0; z-index:60;
+          background:var(--bg-card,#fff); border:1px solid var(--border,#cbd5e1);
+          border-radius:6px; box-shadow:0 8px 20px rgba(0,0,0,0.12);
+          max-height:220px; overflow-y:auto; margin-top:2px;
+        "></div>
       </div>
-      <div style="flex:1;">
+      <div style="flex:1; min-width:80px;">
         <input type="number" min="0.1" step="any" class="form-control transfer-qty-input" placeholder="Qty" />
+      </div>
+      <div style="flex:1; min-width:100px;">
+        <select class="form-control transfer-condition-select">
+          <option value="Open" selected>Open</option>
+          <option value="Closed">Closed</option>
+        </select>
       </div>
       <div>
         <button type="button" class="btn btn-danger btn-sm btn-remove-row">
@@ -328,11 +402,45 @@
       </div>
     `;
 
-    // Attach event to the trash button safely
-    row.querySelector('.btn-remove-row').addEventListener('click', () => {
-      row.remove();
+    const searchInp = row.querySelector('.transfer-prod-search');
+    const hiddenId = row.querySelector('.transfer-prod-id');
+    const box = row.querySelector('.transfer-prod-suggestions');
+
+    searchInp.addEventListener('input', () => {
+      hiddenId.value = '';
+      const q = searchInp.value.toLowerCase().trim();
+      if (!q) {
+        box.style.display = 'none';
+        return;
+      }
+
+      const matches = (this.products || []).filter(p =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.barcode || '').toLowerCase().includes(q)
+      ).slice(0, 15);
+
+      if (!matches.length) {
+        box.innerHTML = '<div style="padding:8px 12px; font-size:0.82rem; color:var(--text-muted);">No matching products</div>';
+      } else {
+        box.innerHTML = matches.map(p => `
+          <div class="prod-pick-item" data-id="${p.id}" data-name="${Utils.escapeHtml(p.name)}" style="padding:8px 12px; border-bottom:1px solid #f1f5f9; cursor:pointer; font-size:0.85rem;">
+            <strong>${Utils.escapeHtml(p.name)}</strong>
+            <span style="color:var(--text-muted); font-size:0.78rem; margin-left:6px;">Avail: ${p.stock || 0}</span>
+          </div>
+        `).join('');
+      }
+      box.style.display = 'block';
+
+      box.querySelectorAll('.prod-pick-item').forEach(el => {
+        el.addEventListener('click', () => {
+          hiddenId.value = el.dataset.id;
+          searchInp.value = el.dataset.name;
+          box.style.display = 'none';
+        });
+      });
     });
 
+    row.querySelector('.btn-remove-row').addEventListener('click', () => row.remove());
     container.appendChild(row);
   },
 
@@ -358,19 +466,11 @@
     }
   },
 
-  async Transfersload() {
-  if (localStorage.getItem('userRole') === 'admin') {
-    DB._fetch('/api/transfers/mark-seen', {method:'PUT' }).catch(() => {});
-    const tbadge = document.getElementById('transferAlertBadge');
-    if (tbadge) tbadge.style.display = 'none;'
-  }
-},
-
   printVoucher(id) {
     const t = this.transfers.find(item => item.id === id);
     if (!t) return Utils.toast('Transfer details not found', 'danger');
     Utils.printHTML(Utils.generateTransferNoteHTML(t, 2), `Transfer_${t.id.slice(0, 8)}`);
-  },
+  }
+};
 
-}
 window.Transfers = Transfers;

@@ -15,7 +15,7 @@
     </div>
 </div>
 
-<div class="no-print" style="display: grid; grid-template-columns: repeat(auto-fit, minimax(180px, 1fr)); gap: 14px; margin-bottom: 20px;">
+<div class="no-print" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px;">
     <div class="card" style="padding: 14px 18px; margin-bottom: 0;">
         <span style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Total Transfers</span>
         <div id="kpiTotalTransfers" style="font-size: 1.5rem; font-weight: 700; color: var(--primary); margin-top: 4px;">0</div>
@@ -36,9 +36,19 @@
 
 <div class="card no-print" style="margin-bottom: 16px;">
     <div class="card-body" style="padding: 12px 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-        <div style="flex: 1; min-width: 200px;">
-            <input type="text" id="transferSearch" class="form-control" placeholder="Search by transfer id, item name, branch or staff..."/>
-        </div>
+        <!-- Change line 17 from minimax to minmax: -->
+<div class="no-print" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px;">
+
+<!-- Replace the #transferSearch wrapper (lines 41-43) with: -->
+<div style="flex: 1; min-width: 240px; position: relative;">
+    <input type="text" id="transferSearch" class="form-control" autocomplete="off" placeholder="Search by transfer ID, item name, branch or staff..." />
+    <div id="transferSearchSuggestions" style="
+      display:none; position:absolute; top:100%; left:0; right:0; z-index:50;
+      background:var(--bg-card, #fff); border:1px solid var(--border, #e2e8f0);
+      border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.12);
+      margin-top:4px; max-height:280px; overflow-y:auto;
+    "></div>
+</div>
         <div style="min-width: 150px;">
             <select id="transferStatusFilter" class="form-control">
                 <option value="">All Statuses</option>

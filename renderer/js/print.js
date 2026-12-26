@@ -326,23 +326,20 @@ const PrintDocs = {
   },
 
   generateTransferNoteHTML(transfer, copiesCount = 1) {
-    const items = transfer.items || [];
-    const trNum = `TRF-${(transfer.id || '').slice(0, 8).toUpperCase()}`;
-    const dateStr = new Date(transfer.created_at || Date.now()).toLocaleString();
-    const fromName = transfer.from_branch_name || `Branch ${transfer.from_branch_id}`;
-    const toName = transfer.to_branch_name || `Branch ${transfer.to_branch_id}`;
-    const headerHTML = PrintDocs.getCompanyHeaderHTML(false);
+    const printedBy = (typeof currentUser !== 'undefined' && currentUser?.username) || localStorage.getItem('username') || 'System User';
+    const printedAt = new Date().toLocaleString();
 
     const rowsHTML = items.map((it, idx) => {
       const name = it.product_name || it.productname || 'Product';
       const sku = it.barcode || '';
       const qty = parseFloat(it.quantity || 0);
+      const condition = it.condition || 'Open';
       return `
         <tr>
           <td class="text-center">${idx + 1}</td>
           <td><strong>${Utils.escapeHtml(name)}</strong>${sku ? `<div style="font-size:10px;color:#64748b;">SKU: ${Utils.escapeHtml(sku)}</div>` : ''}</td>
           <td class="text-center"><strong>${qty}</strong></td>
-          <td>Good Condition</td>
+          <td class="text-centre">${Utils.escapeHtml(condition)}</td>
         </tr>
       `;
     }).join('');
@@ -402,9 +399,29 @@ const PrintDocs = {
           </table>
 
           <div class="sign-grid" style="margin-top:30px;">
-            <div class="sign-box"><strong>Dispatched By (Source Branch)</strong><br><br>${Utils.escapeHtml(transfer.created_by || 'Staff')}<br>Signature &amp; Date</div>
-            <div class="sign-box"><strong>Transporter / Driver</strong><br><br>Name: ____________________<br>Vehicle: __________________</div>
-            <div class="sign-box"><strong>Received &amp; Verified By (Dest. Branch)</strong><br><br>${Utils.escapeHtml(transfer.received_by || '____________________')}<br>Signature &amp; Date</div>
+            <div class="sign-box">
+              <strong>Dispatched By</strong><br><br>
+              Name: _____________________<br>
+              Signature: _________________<br>
+              Date: ________ Time: _______
+            </div>
+            <div class="sign-box">
+              <strong>Transporter / Driver</strong><br><br>
+              Name: _____________________<br>
+              Signature: _________________<br>
+              Date: ________ Time: _______
+            </div>
+            <div class="sign-box">
+              <strong>Received &amp; Verified By</strong><br><br>
+              Name: _____________________<br>
+              Signature: _________________<br>
+              Date: ________ Time: _______
+            </div>
+          </div>
+
+          <div style="margin-top:20px; padding-top:8px; border-top:1px dashed #cbd5e1; font-size:10px; color:#64748b; display:flex; justify-content:space-between;">
+            <span><strong>Printed By (System Log):</strong> ${Utils.escapeHtml(printedBy)}</span>
+            <span><strong>Printed At:</strong> ${printedAt}</span>
           </div>
         </div>
         ${c < copiesCount ? '<div class="page-break"></div>' : ''}

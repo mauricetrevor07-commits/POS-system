@@ -7,7 +7,7 @@ const JWT_SECRET = process.env.JWT_SECRET;
 
 const auth = (req, res, next) => {
     try{
-        const token = req.headers['x-auth-token'] || req.headers['authorisation']?.split(' ')[1];
+        const token = req.headers['x-auth-token'] || req.headers['authorization']?.split(' ')[1];
         if (!token) return res.status(401).json({ error: 'Unauthorised'});
         req.user = jwt.verify(token, JWT_SECRET);
         next();
@@ -48,51 +48,76 @@ router.get('/', auth, async (req, res) => {
 });
 
 router.post('/', auth, async (req, res) => {
-    const { from_branch_id, to_branch_id, notes, items } = req.body;
-    const transferId = randomUUID();
-    const client = await db.connect();
+  const { from_branch_id, to_branch_id, notes, items } = req.body;
+  const transferId = randomUUID();
+  const client = await db.connect();
 
-    try {
-        await client.query('BEGIN');
+  try {
+    await client.query('BEGIN');
 
-        await client.query(`
-            INSERT INTO transfers (id, from_branch_id, to_branch_id, status, notes, created_by, created_at)
-            VALUES ($1, $2, $3, 'pending', $4, $5, NOW())
-            `, [transferId, from_branch_id,to_branch_id, notes, req.user.username]);
+    await client.query(
+      `INSERT INTO transfers (id, from_branch_id, to_branch_id, status, notes, created_by, created_at)
+       VALUES ($1, $2, $3, 'pending', $4, $5, NOW())`,
+      [transferId, from_branch_id, to_branch_id, notes || null, req.user.username]
+    );
 
-            for (let item  of items) {
-                await client.query(`
-                    INSERT INTO transfer_items (transfer_id, product_id, quantity)
-                    VALUES ($1, $2, $3)
-                    `, [transferId, item.product_id, item.quantity]);
+    const enrichedItems = [];
+    for (const item of items) {
+      const condition = (item.condition || 'open').toLowerCase() === 'closed' ? 'Closed' : 'Open';
 
-                    const stockCheck = await client.query(
-                        `SELECT stock FROM branch_stock WHERE branch_id = $1 AND product_id = $2 FOR UPDATE`,
-                        [from_branch_id, item.product_id]
-                    );
+      await client.query(
+        `INSERT INTO transfer_items (transfer_id, product_id, quantity)
+         VALUES ($1, $2, $3)`,
+        [transferId, item.product_id, item.quantity]
+      );
 
-                    if (!stockCheck.rows.length || stockCheck.rows[0].stock < item.quantity)
-                    {
-                        throw new Error(`INSUFFICIENT stock for product ID ${item.product_id}
-                        `);
-                    }
+      const prodRes = await client.query('SELECT name, barcode FROM products WHERE id = $1', [item.product_id]);
+      const stockCheck = await client.query(
+        `SELECT stock FROM branch_stock WHERE branch_id = $1 AND product_id = $2 FOR UPDATE`,
+        [from_branch_id, item.product_id]
+      );
 
-                    await client.query(`
-                        UPDATE branch_stock
-                        SET stock = stock - $1
-                        WHERE branch_id = $2 AND product_id = $3
-                        `, [item.quantity, from_branch_id, item.product_id]);
-            }
+      if (!stockCheck.rows.length || parseFloat(stockCheck.rows[0].stock) < parseFloat(item.quantity)) {
+        throw new Error(`Insufficient stock for ${prodRes.rows[0]?.name || item.product_id}`);
+      }
 
-            await client.query('COMMIT');
-            res.status(201).json({ id: transferId, message: 'Transfer Initiated' });
-    } catch (err) {
-        await client.query('ROLLBACK');
-        console.error("POST Transfer Error:", err);
-        res.status(500).json({ error: err.message });
-    } finally {
-        client.release();
+      await client.query(
+        `UPDATE branch_stock SET stock = stock - $1 WHERE branch_id = $2 AND product_id = $3`,
+        [item.quantity, from_branch_id, item.product_id]
+      );
+
+      enrichedItems.push({
+        product_id: item.product_id,
+        product_name: prodRes.rows[0]?.name || 'Item',
+        barcode: prodRes.rows[0]?.barcode || '',
+        quantity: parseFloat(item.quantity),
+        condition
+      });
     }
+
+    const bRes = await client.query('SELECT id, name FROM branches WHERE id = ANY($1)', [[from_branch_id, to_branch_id]]);
+    const bMap = Object.fromEntries(bRes.rows.map(b => [b.id, b.name]));
+
+    await client.query('COMMIT');
+    res.status(201).json({
+      id: transferId,
+      from_branch_id,
+      to_branch_id,
+      from_branch_name: bMap[from_branch_id] || `Branch ${from_branch_id}`,
+      to_branch_name: bMap[to_branch_id] || `Branch ${to_branch_id}`,
+      status: 'pending',
+      notes: notes || '',
+      created_by: req.user.username,
+      created_at: new Date().toISOString(),
+      items: enrichedItems
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('POST Transfer Error:', err);
+    res.status(500).json({ error: err.message });
+  } finally {
+    client.release();
+  }
 });
 
 router.put('/:id/receive', auth, async (req, res) => {
@@ -173,7 +198,7 @@ router.put('/:id/cancel', auth, async (req, res) => {
 
 router.put('/mark-seen', auth, async (req, res) => {
     if (req.user.role !== 'admin') return res.join({ success: true });
-    await db.query(`UPDATE transfers SET admin_seen = true WHERE status IN ('received'), 'cancelled') AND admin_seen = false`);
+    await db.query(`UPDATE transfers SET admin_seen = true WHERE status IN ('received', 'cancelled') AND admin_seen = false`);
     res.json({ success: true });
 });
 
