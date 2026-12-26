@@ -29,6 +29,19 @@ const Settings = {
         document.getElementById('btnSaveIpSettings')?.addEventListener('click', () => this.saveSettings());
         document.getElementById('btnGenerateDeviceCode')?.addEventListener('click', () => this.generateDeviceCode());
         
+        // invoice footer events
+        const footerInp = document.getElementById('invoiceFooterInput');
+        if (footerInp) {
+            footerInp.value = localStorage.getItem('invoiceFooterMessage') || 'Thank you for shopping with us';
+    }
+        document.getElementById('btnSaveInvoiceFooter')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('invoiceFooterInput');
+            const msg = (input?.value || '').trim() || 'Thank you for shopping with us!';
+            window.invoiceFooterMessage = msg;
+            localStorage.setItem('invoiceFooterMessage', msg);
+            Utils.toast('Invoice footer message saved', 'success');
+        });
         // WhatsApp Events
         document.getElementById('btnSaveWhatsApp')?.addEventListener('click', () => this.saveWhatsApp());
 
@@ -277,18 +290,5 @@ const Settings = {
     },
 
 };
-
-const footerInp = document.getElementById('invoiceFooterInput');
-if (footerInp) {
-  footerInp.value = localStorage.getItem('invoiceFooterMessage') || 'Asante sana for shopping with us!';
-}
-document.getElementById('btnSaveInvoiceFooter')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    const input = document.getElementById('invoiceFooterInput');
-  const msg = footerInp.value.trim() || 'Asante sana for shopping with us!';
-  window.invoiceFooterMessage = msg;
-  localStorage.setItem('invoiceFooterMessage', msg);
-  Utils.toast('Invoice footer message saved!', 'success');
-});
 
 window.Settings = Settings;
