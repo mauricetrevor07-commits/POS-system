@@ -21,6 +21,9 @@
         <button class="btn btn-outline" id="btnImportStock">
             <i class="bi bi-upload"></i> Import Stock
         </button>
+        <button class="btn btn-success" id="btnReceiveExternalStock" onclick="window.openExternalStockModal && window.openExternalStockModal()">
+            <i class="bi bi-box-arrow-in-down"></i> Receive External Stock
+        </button>
         <button class="btn btn-primary" id="btnAddProduct">
             <i class="bi bi-plus-lg"></i> Add Product
         </button>
@@ -65,7 +68,6 @@
                         <th>Category</th>
                         <th>Retail Price</th>
                         <th>Wholesale Price</th>
-                        <th>Distributor Price</th>
                         <th>Current Stock</th>
                         <th class="text-right">Actions</th>
                     </tr>

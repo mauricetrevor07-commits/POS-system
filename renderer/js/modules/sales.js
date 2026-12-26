@@ -88,6 +88,23 @@ const Sales = {
     this.renderList();
   },
 
+  async changeSaleBranch(saleId, currentBranch) {
+    const input = prompt(`Move Sale #${saleId.slice(0, 8).toUpperCase()} to which branch ID? (Current: ${currentBranch})`, currentBranch === 1 ? '2' : '1');
+    const branch_id = parseInt(input, 10);
+    if (!branch_id || branch_id === currentBranch) return;
+
+    try {
+      await DB._fetch(`/api/sales/${saleId}/branch`, {
+        method: 'PUT',
+        body: JSON.stringify({ branch_id })
+      });
+      Utils.toast(`Sale moved to Branch ${branch_id}`, 'success');
+      await this.load();
+    } catch (e) {
+      Utils.toast(e.message, 'danger');
+    }
+  },
+
 renderList() {
     const badge = document.getElementById('salesCountBadge');
     if (badge) badge.textContent = `${this.filteredSales.length} records`;
@@ -139,6 +156,11 @@ renderList() {
             </div>
             
             <div style="margin-top:8px; display:flex; gap:6px; justify-content:flex-end;">
+              ${role === 'admin' ? `
+              <button class="btn btn-sm btn-outline" onclick="Sales.changeSaleBranch('${s.id}', ${s.branch_id || 1})">
+                <i class="bi bi-building"></i> Branch ${s.branch_id || 1}
+             </button>
+              ` : ''}
               ${(role !== 'admin' && !isApproved) ? `
                 <button class="btn btn-sm btn-outline" style="border-color:var(--accent); color:var(--accent); cursor:not-allowed;" disabled>
                   <i class="bi bi-lock-fill"></i> Awaiting Approval

@@ -136,4 +136,84 @@ router.post('/import-stock', authMiddleware, adminOnly, asyncHandler(async (req,
   res.json({ success: true, updatedCount: items.length });
 }));
 
+// POST /api/products/receive-external-stock (No prices, attaches Delivery Note PDF)
+router.post('/receive-external-stock', authMiddleware, asyncHandler(async (req, res) => {
+  const {
+    supplier_name,
+    branch_id,
+    notes,
+    delivery_note_filename,
+    delivery_note_pdf_base64,
+    items
+  } = req.body || {};
+
+  if (!supplier_name || !supplier_name.trim()) {
+    return res.status(400).json({ error: 'Supplier / manufacturer company name is required.' });
+  }
+  if (!items || !Array.isArray(items) || !items.length) {
+    return res.status(400).json({ error: 'Please add at least one product to receive.' });
+  }
+
+  const targetBranch = req.user.role === 'staff'
+    ? (req.user.branch_id || 1)
+    : (parseInt(branch_id, 10) || req.user.branch_id || 1);
+
+  const receiptId = randomUUID();
+  const recordedItems = [];
+
+  for (const item of items) {
+    const qty = parseFloat(item.quantity);
+    if (!item.product_id || !qty || qty <= 0) {
+      return res.status(400).json({ error: 'Every item must have a valid product and quantity greater than 0.' });
+    }
+
+    const prodRes = await db.query('SELECT name FROM products WHERE id = $1', [item.product_id]);
+    if (!prodRes.rows.length) continue;
+
+    await db.query(
+      `INSERT INTO branch_stock (branch_id, product_id, stock)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (branch_id, product_id)
+       DO UPDATE SET stock = branch_stock.stock + $3`,
+      [targetBranch, item.product_id, qty]
+    );
+    await db.query(`UPDATE products SET stock = stock + $1 WHERE id = $2`, [qty, item.product_id]);
+
+    recordedItems.push({
+      product_id: item.product_id,
+      product_name: prodRes.rows[0].name,
+      quantity: qty
+    });
+  }
+
+  await db.query(
+    `INSERT INTO external_stock_receipts
+       (id, supplier_name, branch_id, delivery_note_filename, delivery_note_pdf_base64, notes, items, received_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
+    [
+      receiptId,
+      supplier_name.trim(),
+      targetBranch,
+      delivery_note_filename || null,
+      delivery_note_pdf_base64 || null,
+      notes || null,
+      JSON.stringify(recordedItems),
+      req.user.username
+    ]
+  );
+
+  res.status(201).json({ success: true, id: receiptId, items: recordedItems });
+}));
+
+// GET /api/products/external-stock-receipts
+router.get('/external-stock-receipts', authMiddleware, asyncHandler(async (req, res) => {
+  const result = await db.query(
+    `SELECT id, supplier_name, branch_id, delivery_note_filename, notes, items, received_by, created_at
+     FROM external_stock_receipts
+     ORDER BY created_at DESC
+     LIMIT 100`
+  );
+  res.json(result.rows);
+}));
+
 module.exports = router;

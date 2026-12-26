@@ -230,4 +230,20 @@ router.get('/', authMiddleware, async (req, res) => {
   }
 });
 
+// PUT /api/sales/:id/branch (Admin: reassign/alter sale branch)
+router.put('/:id/branch', authMiddleware, async (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Only admins can alter a sale branch.' });
+  }
+  const newBranchId = parseInt(req.body?.branch_id, 10);
+  if (!newBranchId) return res.status(400).json({ error: 'Valid branch_id is required.' });
+
+  try {
+    await db.query('UPDATE sales SET branch_id = $1 WHERE id = $2', [newBranchId, req.params.id]);
+    res.json({ success: true, branch_id: newBranchId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

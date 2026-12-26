@@ -312,7 +312,20 @@ async function init() {
   for (const idx of indexes) {
     try { await query(idx); } catch (_) {}
   }
-
+  // External Manufacturer Stock Receipts
+  await query(`
+   CREATE TABLE IF NOT EXISTS external_stock_receipts (
+      id TEXT PRIMARY KEY,
+      supplier_name TEXT NOT NULL,
+      branch_id INTEGER NOT NULL,
+      delivery_note_filename TEXT,
+      delivery_note_pdf_base64 TEXT,
+      notes TEXT,
+      items JSONB DEFAULT '[]'::jsonb,
+      received_by TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+      `);
   console.log('Database tables & performance indexes verified.');
 }
 
