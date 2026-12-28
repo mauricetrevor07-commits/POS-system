@@ -23,21 +23,27 @@ router.post('/login', async (req, res) => {
     if (!valid) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
+    const u = user.rows[0];
+    const userBranchId = u.branch_id || (u.role === 'admin' ? null : 1);
+    const defaultStaffPerms = ['pos', 'pending-payments', 'transfers', 'customers', 'sales'];
+    const permissions = u.role === 'admin'
+      ? ['pos', 'pending-payments', 'reports', 'products', 'transfers', 'customers', 'sales', 'users', 'settings']
+      : (Array.isArray(u.permissions) ? u.permissions : defaultStaffPerms);
 
-    const userBranchId = user.rows[0].branch_id || (user.rows[0].role === 'admin' ? null : 1);
     const token = jwt.sign(
-      { id: user.rows[0].id, username: user.rows[0].username, role: user.rows[0].role, branch_id: userBranchId },
+      { id: u.id, username: u.username, role: u.role, branch_id: userBranchId, permissions },
       JWT_SECRET,
       { expiresIn: '24h' }
     );
 
     res.json({
       token,
-      role: user.rows[0].role,
-      username: user.rows[0].username,
-      name: user.rows[0].name,
-      id: user.rows[0].id,
-      branch_id: userBranchId
+      role: u.role,
+      username: u.username,
+      name: u.name,
+      id: u.id,
+      branch_id: userBranchId,
+      permissions
     });
   } catch (err) {
     console.error(err);

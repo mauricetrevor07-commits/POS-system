@@ -10,11 +10,10 @@ const Users = {
       if (!response.ok) throw new Error('Users template not found');
 
       container.innerHTML = await response.text();
-
       this.attachEvents();
       await this.loadUsers();
     } catch (error) {
-      console.error('Failed to render Users;', error);
+      console.error('Failed to render Users:', error);
       container.innerHTML = `<p style="color:var(--danger); padding:20px;">Failed to load Users: ${error.message}</p>`;
     }
   },
@@ -29,7 +28,7 @@ const Users = {
       this.users = await DB._fetch('/api/users');
       this.renderUsersTable();
     } catch (err) {
-      tbody.innerHTML = `<tr><td colspan="6" class="text-center" style="padding:20px; color:var(--danger);">Failed to load users: ${err.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="text-center" style="padding:20px; color:var(--danger);">Failed to load users: ${err.message}</td></tr>`;
     }
   },
 
@@ -40,11 +39,11 @@ const Users = {
     tbody.innerHTML = '';
 
     if (!this.users.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding:20px;">No users found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding:20px;">No users found.</td></tr>';
       return;
     }
 
-    this.users.forEach (u => {
+    this.users.forEach(u => {
       const clone = template.content.cloneNode(true);
 
       clone.querySelector('.data-name').textContent = u.name || '-';
@@ -55,17 +54,23 @@ const Users = {
       roleBadge.className = `badge data-role ${u.role === 'admin' ? 'badge-primary' : 'badge-secondary'}`;
 
       const branchBadge = clone.querySelector('.data-branch');
-      let bLabel = 'All Branches (admin)';
-      if (u.branch_id === 1) bLabel = 'Branch 1';
-      else if (u.branch_id === 2) bLabel = 'Branch 2';
-      else if (u.branch_id) bLabel = `Branch ${u.branch_id}`;
+      const bLabel = u.branch_id ? `Branch ${u.branch_id}` : 'All Branches';
       branchBadge.innerHTML = `<i class="bi bi-geo-alt"></i> ${bLabel}`;
 
-      clone.querySelector('.data-created').textContent = new Date(u.created_at).toLocaleString();
+      const permCell = clone.querySelector('.data-permissions');
+      if (permCell) {
+        if (u.role === 'admin') {
+          permCell.innerHTML = '<span class="badge badge-success">Full Access</span>';
+        } else {
+          const perms = Array.isArray(u.permissions) ? u.permissions : [];
+          permCell.textContent = perms.length ? perms.join(', ') : 'None assigned';
+        }
+      }
 
+      clone.querySelector('.data-created').textContent = new Date(u.created_at).toLocaleString();
       clone.querySelector('.btn-edit').addEventListener('click', () => this.openModal(u.id));
 
-      const currentUserId = currentUser?.id || localStorage.getItem('userId');
+      const currentUserId = (typeof currentUser !== 'undefined' && currentUser?.id) || localStorage.getItem('userId');
       if (u.id !== currentUserId) {
         clone.querySelector('.btn-delete').addEventListener('click', () => this.deleteUser(u.id));
       } else {
@@ -81,9 +86,11 @@ const Users = {
     const user = id ? this.users.find(u => u.id === id) : null;
     const template = document.getElementById('tpl-user-modal');
     const clone = template.content.cloneNode(true);
-   
+
     clone.querySelector('.modal-title').textContent = user ? 'Edit User' : 'Add User';
-    clone.querySelector('#passwordLabel').innerHTML = user ? 'password <small>(leave blank to keep current)</small>' : 'password <span style="color:red;">*</span>';
+    clone.querySelector('#passwordLabel').innerHTML = user
+      ? 'Password <small>(leave blank to keep current)</small>'
+      : 'Password <span style="color:red;">*</span>';
 
     if (user) {
       clone.querySelector('#userId').value = user.id;
@@ -93,17 +100,37 @@ const Users = {
       clone.querySelector('#userBranch').value = user.branch_id ? String(user.branch_id) : '';
     }
 
+    const defaultStaffPerms = ['pos', 'pending-payments', 'transfers', 'customers', 'sales'];
+    const initialPerms = user
+      ? (Array.isArray(user.permissions) ? user.permissions : defaultStaffPerms)
+      : defaultStaffPerms;
+
     document.body.appendChild(clone);
+
+    const roleSelect = document.getElementById('userRole');
+    const hint = document.getElementById('permAdminHint');
+    const checkboxes = document.querySelectorAll('.user-perm-cb');
+
+    const syncRolePermissions = () => {
+      const isAdmin = roleSelect.value === 'admin';
+      if (hint) hint.style.display = isAdmin ? 'inline' : 'none';
+      checkboxes.forEach(cb => {
+        cb.disabled = isAdmin;
+        cb.checked = isAdmin ? true : initialPerms.includes(cb.value);
+      });
+    };
+
+    roleSelect.addEventListener('change', syncRolePermissions);
+    syncRolePermissions();
 
     document.getElementById('btnCloseModal').addEventListener('click', () => this.closeModal());
     document.getElementById('btnCancelModal').addEventListener('click', () => this.closeModal());
     document.getElementById('btnSaveUser').addEventListener('click', () => this.saveUser());
-    },
+  },
 
-    closeModal() {
-      const overlay = document.getElementById('userModalOverlay');
-      if (overlay) overlay.remove();
-    },
+  closeModal() {
+    document.getElementById('userModalOverlay')?.remove();
+  },
 
   async saveUser() {
     const id = document.getElementById('userId').value;
@@ -112,6 +139,7 @@ const Users = {
     const password = document.getElementById('userPassword').value;
     const role = document.getElementById('userRole').value;
     const branch_id = document.getElementById('userBranch').value || null;
+    const permissions = Array.from(document.querySelectorAll('.user-perm-cb:checked')).map(cb => cb.value);
 
     if (!username) return Utils.toast('Username is required', 'warning');
     if (!id && !password) return Utils.toast('Password is required for new users', 'warning');
@@ -123,10 +151,10 @@ const Users = {
     try {
       await DB._fetch('/api/users', {
         method: 'POST',
-        body: JSON.stringify({ id, name, username, password, role, branch_id })
+        body: JSON.stringify({ id, name, username, password, role, branch_id, permissions })
       });
       this.closeModal();
-      Utils.toast('User saved successfully', 'success')
+      Utils.toast('User saved successfully', 'success');
       this.loadUsers();
     } catch (err) {
       Utils.toast(err.message, 'danger');

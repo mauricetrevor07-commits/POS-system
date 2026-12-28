@@ -13,6 +13,17 @@ document.addEventListener('DOMContentLoaded', initApp);
 async function initApp() {
   const token =localStorage.getItem('authToken');
   const role = localStorage.getItem('userRole');
+  let storedPerms = [];
+try { storedPerms = JSON.parse(localStorage.getItem('userPermissions') || '[]'); } catch (_) {}
+currentUser = {
+  token,
+  role,
+  username: localStorage.getItem('username') || '',
+  name: localStorage.getItem('userName') || localStorage.getItem('username') || '',
+  id: localStorage.getItem('userId') || '',
+  branch_id: parseInt(localStorage.getItem('userBranchId') || '1'),
+  permissions: Array.isArray(storedPerms) ? storedPerms : []
+};
 
 if (!token || !role) {
   const probe = await fetch('/api/branch').catch(() => null);
@@ -101,23 +112,25 @@ function showLogin() {
 }
 
 function buildSidebar() {
+  const allItems = [
+  { page: 'pos', label: 'New Sale', icon: 'bi-cart3' },
+  { page: 'pending-payments', label: 'Pending Orders', icon: 'bi-shield-check' },
+  { page: 'reports', label: 'Reports', icon: 'bi-bar-chart' },
+  { page: 'products', label: 'Products', icon: 'bi-box-seam' },
+  { page: 'transfers', label: 'Stock Transfers', icon: 'bi-arrow-left-right' },
+  { page: 'customers', label: 'Customers', icon: 'bi-person-lines-fill' },
+  { page: 'sales', label: 'Sales History', icon: 'bi-receipt' },
+  { page: 'users', label: 'Users', icon: 'bi-people-fill' },
+  { page: 'settings', label: 'Settings', icon: 'bi-gear' }
+];
+const items = isAdmin
+  ? allItems
+  : allItems.filter(i => (currentUser.permissions || []).includes(i.page));
   const nav = document.getElementById('mainNav');
   if (!nav) return;
 
   const isAdmin = currentUser.role === 'admin';
 
-  const items = [
-    {
-      page: 'pos',
-      label: 'New Sale',
-      icon: 'bi-cart3'
-    },
-    {
-      page: 'pending-payments',
-      label: 'Pending Orders',
-      icon: 'bi-shield-check'
-    }
-  ];
 
   if (isAdmin) {
     items.push(
@@ -227,7 +240,7 @@ async function loadPage(page) {
     main.innerHTML = '<div class="loading-state">Loading...</div>'; // Prevent blank flashes
 
   // Security Check: Prevent staff from accessing admin pages via URL manipulation
-  if (ADMIN_PAGES.includes(page) && currentUser.role !== 'admin') {
+  if (tUser.permissions.length && !currentUser.permissions.include(page)) {
     if (window.Utils && Utils.showToast) {
       Utils.showToast('Access denied. Admin only.', 'danger');
     } else {

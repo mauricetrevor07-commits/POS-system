@@ -103,6 +103,10 @@ async function init() {
       [randomUUID(), 'admin', hash, 'admin', 'Administrator', null]);
   }
   
+  try {
+    await query("ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB DEFAULT '[\"pos\",\"pending-payments\",\"transfers\",\"customers\",\"sales\"]'::jsonb");
+  } catch (_) {}
+
   // ── Settings ──────────────────────────
   await query(`
     CREATE TABLE IF NOT EXISTS settings (

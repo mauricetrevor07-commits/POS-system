@@ -61,6 +61,7 @@ const Login = {
             localStorage.setItem('username', data.username);
             localStorage.setItem('userName', data.name || data.username);
             localStorage.setItem('userId', data.id || '');
+            localStorage.setItem('userPermissions', JSON.stringify(data.permissions || []));
             
             window.location.href = '/?page=pos';
         } catch (error) {

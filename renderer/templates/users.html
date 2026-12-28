@@ -1,7 +1,7 @@
 <div class="toolbar">
     <h2><i class="bi bi-people-fill"></i> User Management</h2>
     <button class="btn btn-primary" id="btnAddUser">
-        <i class="bi bi-person-plus=fill"></i> Add User
+        <i class="bi bi-person-plus-fill"></i> Add User
     </button>
 </div>
 
@@ -15,6 +15,7 @@
                 <th>Username</th>
                 <th>Role</th>
                 <th>Branch</th>
+                <th>Access Rights</th>
                 <th>Created</th>
                 <th class="text-right">Actions</th>
                 </tr>
@@ -32,6 +33,7 @@
         <td class="data-username"></td>
         <td><span class="badge data-role"></span></td>
         <td><span class="badge badge-neutral data-branch"></span></td>
+        <td class="data-permissions" style="font-size: 0.78rem; max-width: 220px;"></td>
         <td class="data-created"></td>
         <td class="text-right"> 
             <div style="display: flex; gap: 6px; justify-content: flex-end;">
@@ -81,6 +83,26 @@
                         </select>
                     </div>
                 </div>
+                <td class="data-permissions" style="font-size:0.78rem; max-width:220px;"></td>
+
+<!-- Inside #tpl-user-modal .modal-body (right after the Role/Branch flex row): -->
+<div class="form-group" style="margin-top:12px;">
+    <label class="form-label" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>Access Rights</span>
+        <small id="permAdminHint" style="color:var(--primary); display:none;">Admin has full access</small>
+    </label>
+    <div id="userPermissionsGrid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:var(--bg-body); padding:10px 12px; border-radius:8px; border:1px solid var(--border);">
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="pos" /> New Sale (POS)</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="pending-payments" /> Pending Orders</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="reports" /> Reports</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="products" /> Products &amp; Stock</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="transfers" /> Stock Transfers</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="customers" /> Customers</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="sales" /> Sales History</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="users" /> Users</label>
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="user-perm-cb" value="settings" /> Settings</label>
+    </div>
+</div>
             </div>
             <div class="modal-footer">
                 <button class="btn btn-outline" id="btnCancelModal">Cancel</button>
