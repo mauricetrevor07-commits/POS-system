@@ -53,12 +53,16 @@ const Products = {
   switchView(mode) {
     this.viewMode = mode;
     document.getElementById('inventoryViewContainer').classList.toggle('hidden', mode !== 'inventory');
-    document.getElementById('matrixViewCOntainer').classList.toggle('hidden', mode !== 'matrix');
+    document.getElementById('matrixViewContainer').classList.toggle('hidden', mode !== 'matrix');
     document.getElementById('btnViewInventory').className = mode === 'inventory' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
     document.getElementById('btnViewMatrix').className = mode === 'matrix' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline';
 
     this.loadData();
-  }
+  },
+
+  openModal(...args) {
+  return ProductsInventory.openModal(...args);
+},
 };
 
 window.openExternalStockModal = async () => {
@@ -201,7 +205,7 @@ window.openExternalStockModal = async () => {
       });
       close();
       Utils.toast('External stock received & saved with delivery note!', 'success');
-      if (typeof Products !== 'undefined' && Products.load) Products.load();
+      if (typeof Products !== 'undefined' && Products.loadData) Products.loadData();
     } catch (err) {
       Utils.toast(err.message, 'danger');
       btn.disabled = false;

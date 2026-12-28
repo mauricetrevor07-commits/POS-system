@@ -157,6 +157,26 @@ router.put('/:id/receive', auth, async (req, res) => {
     }
 });
 
+router.put('/:id/report-issue', auth, async (req, res) => {
+  const transferId = req.params.id;
+  const { issue_note } = req.body || {};
+
+  try {
+    const noteText = `[ISSUE REPORTED by ${req.user.username}]: ${issue_note || 'Missing or damaged items'}`;
+    await db.query(
+      `UPDATE transfers
+       SET status = 'issue_reported',
+           notes = CASE WHEN notes IS NULL OR notes = '' THEN $1 ELSE notes || ' | ' || $1 END,
+           admin_seen = false
+       WHERE id = $2 AND status = 'pending'`,
+      [noteText, transferId]
+    );
+    res.json({ success: true, message: 'Issue reported to sender.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.put('/:id/cancel', auth, async (req, res) => {
     const transferId = req.params.id;
     const client = await db.connect();
@@ -198,7 +218,8 @@ router.put('/:id/cancel', auth, async (req, res) => {
 
 router.put('/mark-seen', auth, async (req, res) => {
     if (req.user.role !== 'admin') return res.join({ success: true });
-    await db.query(`UPDATE transfers SET admin_seen = true WHERE status IN ('received', 'cancelled') AND admin_seen = false`);
+    await db.query(`UPDATE transfers SET admin_seen = true
+         WHERE status IN ('received', 'cancelled', 'issue_reported') AND admin_seen = false`);
     res.json({ success: true });
 });
 

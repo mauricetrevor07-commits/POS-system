@@ -194,6 +194,9 @@
       if (isPending) statusBadge = '<span class="badge badge-warning"><i class="bi bi-truck"></i> In Transit</span>';
       else if (isReceived) statusBadge = '<span class="badge badge-success"><i class="bi bi-check-circle-fill"></i> Received</span>';
       else if (isCancelled) statusBadge = '<span class="badge badge-danger"><i class="bi bi-x-circle"></i> Cancelled</span>';
+      else if (t.status === 'issue_reported') {
+        statusBadge = '<span class="badge badge-danger"><i class="bi bi-exclamation-triangle-fill"></i> Issue Reported</span>';
+     }
 
       const itemsSummary = (t.items || []).map(i => `<strong>${Utils.escapeHtml(i.product_name || 'Item')}</strong> &times; ${i.quantity}`).join('<br>');
 
@@ -444,16 +447,79 @@
     container.appendChild(row);
   },
 
-  async receiveTransfer(id) {
-    if (!confirm('Confirm receipt of these items into your branch inventory?')) return;
+  receiveTransfer(id) {
+  const t = this.transfers.find(item => item.id === id);
+  if (!t) return Utils.toast('Transfer not found', 'danger');
+
+  const items = t.items || [];
+  const { close } = Utils.showModal({
+    title: `<i class="bi bi-box-arrow-in-down" style="color:var(--success);"></i> Verify &amp; Receive — TRF-${t.id.slice(0, 8).toUpperCase()}`,
+    content: `
+      <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:12px;">
+        Check off each item you have physically received in good condition. If any item is missing or damaged, leave it unchecked and report an issue to the sender.
+      </p>
+      <div id="receiveChecklist" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
+        ${items.map((it, idx) => `
+          <label style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; background:var(--bg-body); border:1px solid var(--border); border-radius:8px; cursor:pointer;">
+            <span style="display:flex; align-items:center; gap:10px;">
+              <input type="checkbox" class="rcv-item-cb" data-idx="${idx}" />
+              <strong>${Utils.escapeHtml(it.product_name || 'Item')}</strong>
+            </span>
+            <span class="badge badge-neutral">Qty: ${it.quantity}</span>
+          </label>
+        `).join('')}
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label class="form-label">Issue / Discrepancy Note (only if there is a problem)</label>
+        <textarea id="rcvIssueNote" class="form-control" rows="2" placeholder="e.g. 2 couplers missing or damaged in transit..."></textarea>
+      </div>
+    `,
+    footer: `
+      <button class="btn btn-secondary" id="btnCancelRcv">Cancel</button>
+      <button class="btn btn-danger" id="btnReportRcvIssue"><i class="bi bi-exclamation-triangle"></i> Report Issue to Sender</button>
+      <button class="btn btn-success" id="btnConfirmRcvAll" disabled><i class="bi bi-check-circle"></i> Receive All &amp; Add Stock</button>
+    `
+  });
+
+  const checkboxes = document.querySelectorAll('.rcv-item-cb');
+  const btnConfirm = document.getElementById('btnConfirmRcvAll');
+
+  const syncConfirmState = () => {
+    const allChecked = checkboxes.length > 0 && Array.from(checkboxes).every(cb => cb.checked);
+    btnConfirm.disabled = !allChecked;
+  };
+
+  checkboxes.forEach(cb => cb.addEventListener('change', syncConfirmState));
+  document.getElementById('btnCancelRcv').addEventListener('click', close);
+
+  document.getElementById('btnReportRcvIssue').addEventListener('click', async () => {
+    const issue_note = document.getElementById('rcvIssueNote').value.trim();
+    if (!issue_note) return Utils.toast('Please describe the missing or damaged items first.', 'warning');
+
     try {
-      await DB._fetch(`/api/transfers/${id}/receive`, { method: 'PUT' });
-      Utils.toast('Transfer received and inventory updated!', 'success');
+      await DB._fetch(`/api/transfers/${id}/report-issue`, {
+        method: 'PUT',
+        body: JSON.stringify({ issue_note })
+      });
+      close();
+      Utils.toast('Issue alert sent to the sender. Stock was not added.', 'warning');
       this.load();
     } catch (e) {
       Utils.toast(e.message, 'danger');
     }
-  },
+  });
+
+  btnConfirm.addEventListener('click', async () => {
+    try {
+      await DB._fetch(`/api/transfers/${id}/receive`, { method: 'PUT' });
+      close();
+      Utils.toast('All items verified, received, and added to stock!', 'success');
+      this.load();
+    } catch (e) {
+      Utils.toast(e.message, 'danger');
+    }
+  });
+},
 
   async cancelTransfer(id) {
     if (!confirm('Cancel this transfer and return items to source branch?')) return;
