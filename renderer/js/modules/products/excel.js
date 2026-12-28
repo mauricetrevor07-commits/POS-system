@@ -1,8 +1,8 @@
 const ProductsExcel = {
   exportTemplate() {
     if (!Products.products || !Products.products.length) return Utils.toast('No products available', 'warning');
-    
-    const data = this.products.map(p => ({
+
+    const data = Products.products.map(p => ({
       'Product ID': p.id,
       'Product Name': p.name,
       'Category': p.category || 'General',
@@ -41,36 +41,36 @@ const ProductsExcel = {
     document.getElementById('stockFileInput').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      
+
       const reader = new FileReader();
       reader.onload = (event) => {
         const data = new Uint8Array(event.target.result);
         const workbook = XLSX.read(data, { type: 'array' });
         const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
-        
+
         parsedRows = [];
         let previewHTML = '<table class="data-table"><thead><tr><th>Product</th><th>+ Adding</th></tr></thead><tbody>';
-        
+
         rows.forEach(r => {
           const id = r['Product ID'] || r['id'];
           const stockToAdd = parseFloat(r['Stock To Add'] || r['stock_to_add'] || 0);
-          
+
           if (id && stockToAdd > 0) {
-            const p = this.products.find(prod => prod.id === id);
+            const p = (Products.products || []).find(prod => String(prod.id) === String(id));
             if (p) {
-              this.parsedImportRows.push({ id: p.id, stock_to_add: stockToAdd });
+              parsedRows.push({ id: p.id, stock_to_add: stockToAdd });
               previewHTML += `<tr><td>${Utils.escapeHtml(p.name)}</td><td style="color:var(--success); font-weight:bold;">+${stockToAdd}</td></tr>`;
             }
           }
         });
-        
+
         previewHTML += '</tbody></table>';
         document.getElementById('importPreview').innerHTML = previewHTML;
-        
+
         if (parsedRows.length > 0) {
           const btn = document.getElementById('btnApplyImport');
           btn.style.display = 'inline-flex';
-          btn.textContent = `Apply to ${this.parsedImportRows.length} Products`;
+          btn.textContent = `Apply to ${parsedRows.length} Products`;
         }
       };
       reader.readAsArrayBuffer(file);
@@ -80,7 +80,7 @@ const ProductsExcel = {
       try {
         await DB._fetch('/api/products/import-stock', {
           method: 'POST',
-          body: JSON.stringify({ items: this.parsedRows })
+          body: JSON.stringify({ items: parsedRows })
         });
         document.querySelector('.modal-overlay').remove();
         Utils.toast('Stock imported successfully!', 'success');
@@ -89,5 +89,7 @@ const ProductsExcel = {
         Utils.toast(err.message, 'danger');
       }
     });
-  },
+  }
 };
+
+window.ProductsExcel = ProductsExcel;
