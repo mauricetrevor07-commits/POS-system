@@ -112,6 +112,11 @@ function showLogin() {
 }
 
 function buildSidebar() {
+  const nav = document.getElementById('mainNav');
+  if (!nav) return;
+
+  const isAdmin = currentUser.role === 'admin';
+
   const allItems = [
   { page: 'pos', label: 'New Sale', icon: 'bi-cart3' },
   { page: 'pending-payments', label: 'Pending Orders', icon: 'bi-shield-check' },
@@ -126,10 +131,6 @@ function buildSidebar() {
 const items = isAdmin
   ? allItems
   : allItems.filter(i => (currentUser.permissions || []).includes(i.page));
-  const nav = document.getElementById('mainNav');
-  if (!nav) return;
-
-  const isAdmin = currentUser.role === 'admin';
 
 
   if (isAdmin) {
