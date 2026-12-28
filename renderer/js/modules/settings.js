@@ -50,6 +50,22 @@ const Settings = {
             window.App.navigate('products'); 
             setTimeout(() => Products.switchView('matrix'), 100);
         });
+
+        // Load current POS Max Price Variance %
+const varianceInput = document.getElementById('maxPriceVarianceInput');
+if (varianceInput) {
+  varianceInput.value = localStorage.getItem('maxPriceVariancePct') ?? '15';
+}
+
+document.getElementById('btnSavePriceVariance')?.addEventListener('click', () => {
+  const raw = document.getElementById('maxPriceVarianceInput')?.value;
+  const pct = parseFloat(raw);
+  if (isNaN(pct) || pct < 0 || pct > 100) {
+    return Utils.toast('Enter a valid percentage between 0 and 100', 'warning');
+  }
+  localStorage.setItem('maxPriceVariancePct', String(pct));
+  Utils.toast(`POS price variance set to ±${pct}%`, 'success');
+});
     },
 
 
