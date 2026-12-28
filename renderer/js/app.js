@@ -241,7 +241,7 @@ async function loadPage(page) {
     main.innerHTML = '<div class="loading-state">Loading...</div>'; // Prevent blank flashes
 
   // Security Check: Prevent staff from accessing admin pages via URL manipulation
-  if (tUser.permissions.length && !currentUser.permissions.include(page)) {
+  if (currentUser.permissions.length && !currentUser.permissions.include(page)) {
     if (window.Utils && Utils.showToast) {
       Utils.showToast('Access denied. Admin only.', 'danger');
     } else {
