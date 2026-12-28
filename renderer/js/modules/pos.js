@@ -68,7 +68,7 @@ const POS = {
 
       select.innerHTML = '<option value="">Walk-in Customer [RETAIL]</option>' +
         this.customers.map(c => {
-          const tier = (c.customer_type || 'retailer').toUpperCase();
+          const tier = (c.customer_type || 'retailer').toLowerCase() === 'wholesaler' ? 'WHOLESALER' : 'RETAILER';
           return `<option value="${Utils.escapeHtml(c.id)}">${Utils.escapeHtml(c.name)} [${tier}]</option>`;
         }).join('');
     } catch (err) {
@@ -78,11 +78,9 @@ const POS = {
 
   getEffectivePrice(product) {
     if (!product) return 0;
-    // 1. Check customer-specific negotiated price first
     if (this.customPrices[product.id] !== undefined) {
       return parseFloat(this.customPrices[product.id]);
     }
-    // 2. Check customer tier (wholesaler )
     const customer = this.customers.find(c => c.id === this.selectedCustomer);
     const tier = (customer?.customer_type || 'retailer').toLowerCase();
     if (tier === 'wholesaler' && product.wholesale_price) {
@@ -104,10 +102,13 @@ const POS = {
       } catch (_) {}
     }
 
-    // Re-price existing cart items & product cards for the newly selected customer
     this.cart.forEach(item => {
       const prod = this.allProducts.find(p => p.id === item.productId);
-      if (prod) item.price = this.getEffectivePrice(prod);
+      if (prod) {
+        const effective = this.getEffectivePrice(prod);
+        item.price = effective;
+        item.basePrice = effective;
+      }
     });
     this.renderProductGrid(this.products);
     this.updateCartDisplay();
@@ -176,13 +177,14 @@ const POS = {
     if (existing) {
       existing.quantity += 1;
       existing.price = effectivePrice;
+      existing.basePrice = effectivePrice;
     } else {
       this.cart.push({
         productId: product.id,
         name: product.name,
         price: effectivePrice,
         basePrice: effectivePrice,
-        min_Price: product.min_price ?? null,
+        min_price: product.min_price ?? null,
         max_price: product.max_price ?? null,
         quantity: 1
       });
@@ -202,33 +204,32 @@ const POS = {
   },
 
   getPriceBounds(item) {
-  const base = parseFloat(item.basePrice ?? item.price ?? 0);
-  // Uses product min_price / max_price if set by admin, otherwise falls back to admin range % (default ±15%)
-  const pct = parseFloat(localStorage.getItem('maxPriceVariancePct') || '15') / 100;
-  const min = item.min_price !== undefined && item.min_price !== null
-    ? parseFloat(item.min_price)
-    : Math.round(base * (1 - pct) * 100) / 100;
-  const max = item.max_price !== undefined && item.max_price !== null
-    ? parseFloat(item.max_price)
-    : Math.round(base * (1 + pct) * 100) / 100;
-  return { min, max };
-},
+    const base = parseFloat(item.basePrice ?? item.price ?? 0);
+    const pct = parseFloat(localStorage.getItem('maxPriceVariancePct') || '15') / 100;
+    const min = item.min_price !== undefined && item.min_price !== null
+      ? parseFloat(item.min_price)
+      : Math.round(base * (1 - pct) * 100) / 100;
+    const max = item.max_price !== undefined && item.max_price !== null
+      ? parseFloat(item.max_price)
+      : Math.round(base * (1 + pct) * 100) / 100;
+    return { min, max };
+  },
 
-setPrice(index, rawValue) {
-  const item = this.cart[index];
-  if (!item) return;
-  const entered = parseFloat(rawValue);
-  if (isNaN(entered) || entered <= 0) return this.updateCartDisplay();
+  setPrice(index, rawValue) {
+    const item = this.cart[index];
+    if (!item) return;
+    const entered = parseFloat(rawValue);
+    if (isNaN(entered) || entered <= 0) return this.updateCartDisplay();
 
-  const { min, max } = this.getPriceBounds(item);
-  if (entered < min || entered > max) {
-    Utils.toast(`Price must be between KES ${Utils.formatCurrency(min)} and KES ${Utils.formatCurrency(max)}.`, 'warning');
-    item.price = Math.min(max, Math.max(min, entered));
-  } else {
-    item.price = Math.round(entered * 100) / 100;
-  }
-  this.updateCartDisplay();
-},
+    const { min, max } = this.getPriceBounds(item);
+    if (entered < min || entered > max) {
+      Utils.toast(`Price must be between KES ${Utils.formatCurrency(min)} and KES ${Utils.formatCurrency(max)}.`, 'warning');
+      item.price = Math.min(max, Math.max(min, entered));
+    } else {
+      item.price = Math.round(entered * 100) / 100;
+    }
+    this.updateCartDisplay();
+  },
 
   removeFromCart(index) {
     this.cart.splice(index, 1);
@@ -241,7 +242,6 @@ setPrice(index, rawValue) {
     const subEl = document.getElementById('cartSubtotal');
     const vatEl = document.getElementById('cartVatAmount');
     const countEl = document.getElementById('cartItemCount');
-    const { min, max } = this.getPriceBounds(item);
     if (!cartItems || !totalEl) return;
 
     const totalItems = this.cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -260,24 +260,32 @@ setPrice(index, rawValue) {
 
     let subtotal = 0;
     cartItems.innerHTML = this.cart.map((item, idx) => {
+      const { min, max } = this.getPriceBounds(item);
       const lineTotal = item.price * item.quantity;
       subtotal += lineTotal;
       return `
-        <div class="cart-item">
-          <div class="cart-item-info">
+        <div class="cart-item" style="gap:6px;">
+          <div class="cart-item-info" style="min-width:0; flex:1;">
             <span class="cart-item-title">${Utils.escapeHtml(item.name)}</span>
-            <span class="cart-item-qty">@ KES ${Utils.formatCurrency(item.price)}</span>
+            <input type="number"
+                   min="${min}"
+                   max="${max}"
+                   step="any"
+                   value="${item.price}"
+                   onchange="POS.setPrice(${idx}, this.value)"
+                   onfocus="this.select()"
+                   title="Allowed: KES ${Utils.formatCurrency(min)} - ${Utils.formatCurrency(max)}"
+                   aria-label="Unit price for ${Utils.escapeHtml(item.name)}"
+                   style="width:76px; padding:2px 5px; margin-top:2px; font-weight:600; font-size:0.8rem; border:1px solid var(--border); border-radius:4px; background:var(--bg-body); color:var(--text-main);" />
           </div>
-          <input type="number" 
-                 min="${min}"
-                 max="${max}"
+          <input type="number"
+                 min="0"
                  step="any"
-                 value="${item.price}"
-                 onchange="POS.setPrice(${idx}, this.value)"
+                 value="${item.quantity}"
+                 onchange="POS.setQty(${idx}, this.value)"
                  onfocus="this.select()"
-                 title="Allowed: KES ${Utils.formatCurrency(min)} - ${Utils.formatCurrency(max)}"
-                 aria-label="Unit price for ${Utils.escapeHtml(item.name)}"
-                 style="width:58px; padding:4px 6px; text-align:center; font-weight:700; font-size:0.88rem; border:1px solid var(--border); border-radius:6px; background:var(--bg-body); color:var(--text-main);" />
+                 aria-label="Quantity for ${Utils.escapeHtml(item.name)}"
+                 style="width:54px; padding:4px 6px; text-align:center; font-weight:700; font-size:0.88rem; border:1px solid var(--border); border-radius:6px; background:var(--bg-body); color:var(--text-main);" />
           <span class="cart-item-price">KES ${Utils.formatCurrency(lineTotal)}</span>
           <button type="button" class="btn btn-danger btn-sm" onclick="POS.removeFromCart(${idx})" style="padding:2px 6px;">&times;</button>
         </div>
@@ -375,10 +383,10 @@ setPrice(index, rawValue) {
       const m = methodSelect.value;
       splitBox.style.display = m === 'split' ? 'grid' : 'none';
       stkBox.style.display = (m === 'mobile_money' || m === 'split') ? 'block' : 'none';
+      stkConfirmed = false;
       if (m === 'split') {
         cashInp.value = '';
         mpesaInp.value = total;
-        stkConfirmed = false;
       }
     });
 
@@ -394,8 +402,6 @@ setPrice(index, rawValue) {
       cashInp.value = Math.max(0, Math.round((total - m) * 100) / 100);
     });
 
-
-    // Daraja STK Push Example Trigger
     document.getElementById('btnSendStkDemo')?.addEventListener('click', async (e) => {
       const btn = e.target;
       const phone = document.getElementById('stkPhoneInput').value.trim();
@@ -433,12 +439,13 @@ setPrice(index, rawValue) {
       const method = methodSelect.value;
       if (method === 'mobile_money' || method === 'split') {
         if (stkInProgress) {
-          return Utils.toast('M-PESA prompt is still in progress. Please wait.', 'warning');
+          return Utils.toast('M-Pesa prompt is still in progress. Please wait.', 'warning');
         }
         if (!stkConfirmed) {
-          return Utils.toast('Complete the M-PESA prompt before submitting & printing.', 'warning');
-        } 
+          return Utils.toast('Complete the M-Pesa prompt before submitting & printing.', 'warning');
+        }
       }
+
       let cash_amount = 0;
       let mpesa_amount = 0;
 
@@ -475,7 +482,6 @@ setPrice(index, rawValue) {
         this.updateCartDisplay();
         Utils.toast(`Order #${sale.id.slice(0, 8).toUpperCase()} sent to Cashier!`, 'success');
 
-        // Print Packing Slip + Sales Order immediately
         PrintDocs.printOrderSlips(sale);
       } catch (err) {
         Utils.toast(err.message || 'Failed to submit order', 'danger');
