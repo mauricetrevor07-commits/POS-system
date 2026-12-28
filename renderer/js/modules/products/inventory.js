@@ -108,7 +108,7 @@ const ProductsInventory = {
             </td>
             <td class="text-right">
               <button class="btn btn-secondary btn-sm" onclick="Products.openModal('${p.id}')"><i class="bi bi-pencil"></i></button>
-              <button class="btn btn-danger btn-sm" onclick="Products.deleteProduct('${p.id}')"><i class="bi bi-trash"></i></button>
+              <button class="btn btn-danger btn-sm" onclick="ProductsInventory.deleteProduct('${p.id}')"><i class="bi bi-trash"></i></button>
             </td>
           </tr>
         `;
@@ -116,7 +116,7 @@ const ProductsInventory = {
   },
 
   openModal(id = null) {
-    const product = id ? this.products.find(p => p.id === id) : null;
+    const product = id ? (this.allProducts || []).find(p => String(p.id) === String(id)) : null;
     const catNames = new Set(this.categories.map(c => c.name));
     if (product?.category) catNames.add(product.category);
     catNames.add('General');
@@ -251,7 +251,7 @@ const ProductsInventory = {
         }
         document.querySelector('.modal-overlay').remove();
         Utils.toast('Product saved!', 'success');
-        this.loadList();
+        Products.loadData();
       } catch (err) {
         Utils.toast(err.message, 'danger');
         btn.innerHTML = 'Save Product';
@@ -265,7 +265,7 @@ const ProductsInventory = {
     try {
       await DB._fetch(`/api/products/${id}`, { method: 'DELETE' });
       Utils.toast('Product deleted', 'success');
-      this.loadList();
+      Products.loadData();
     } catch (e) {
       Utils.toast(e.message, 'danger');
     }
