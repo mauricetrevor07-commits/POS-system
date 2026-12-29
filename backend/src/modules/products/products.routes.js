@@ -2,8 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { randomUUID } = require('crypto');
 const db = require('../../../database.js');
-const { authMiddleware, adminOnly } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errorHandler');
+const { authMiddleware, adminOnly } = require('../../../middleware/auth');
+const { asyncHandler } = require('../../../middleware/errorHandler');
 
 // GET /api/products
 router.get('/', authMiddleware, asyncHandler(async (req, res) => {

@@ -10,8 +10,8 @@ const {
   deviceGate,
   hashDeviceToken,
   DEVICE_COOKIE_NAME
-} = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errorHandler');
+} = require('../../../middleware/auth');
+const { asyncHandler } = require('../../../middleware/errorHandler');
 
 const enrollLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

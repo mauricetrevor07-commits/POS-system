@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../../../database.js');
-const { authMiddleware, adminOnly } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errorHandler');
+const { authMiddleware, adminOnly } = require('../../../middleware/auth');
+const { asyncHandler } = require('../../../middleware/errorHandler');
 
 function getClientIp(req) {
     let clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || '';

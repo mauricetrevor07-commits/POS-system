@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../../../database.js');
-const { authMiddleware } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errorHandler');
+const { authMiddleware } = require('../../../middleware/auth');
+const { asyncHandler } = require('../../../middleware/errorHandler');
 
 router.get('/sales-summary', authMiddleware, asyncHandler(async (req, res) => {
     const { from, to, branch_id } = req.query;

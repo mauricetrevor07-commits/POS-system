@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../../../database.js');
 const jwt = require('jsonwebtoken');
-const { authMiddleware, adminOnly } = require('../middleware/auth');
+const { authMiddleware, adminOnly } = require('../../../middleware/auth');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'autopak-super-secret-key-2026';
 

@@ -3,8 +3,8 @@ const router = express.Router();
 const db = require('../../../database.js');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('crypto');
-const { authMiddleware, adminOnly } = require('../middleware/auth');
-const { asyncHandler } = require('../middleware/errorHandler');
+const { authMiddleware, adminOnly } = require('../../../middleware/auth');
+const { asyncHandler } = require('../../../middleware/errorHandler');
 
 const ALL_PERMISSIONS = [
   'pos', 'pending-payments', 'reports', 'products',

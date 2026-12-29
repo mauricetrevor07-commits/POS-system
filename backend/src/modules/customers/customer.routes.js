@@ -2,8 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { randomUUID } = require('crypto');
 const db = require('../../../database.js');
-const { authMiddleware, adminOnly } = require('../middleware/auth.js');
-const { asyncHandler } = require('../middleware/errorHandler.js');
+const { authMiddleware, adminOnly } = require('../../../middleware/auth.js');
+const { asyncHandler } = require('../../../middleware/errorHandler.js');
 
 router.get('/', authMiddleware, asyncHandler(async (req, res) => {
     const result = await db.query('SELECT * FROM customers ORDER BY name');
