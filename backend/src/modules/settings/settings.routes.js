@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../database.js');
+const db = require('../../../database.js');
 const { authMiddleware, adminOnly } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 

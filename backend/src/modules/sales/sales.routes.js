@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { randomUUID } = require('crypto');
-const db = require('../database.js');
+const db = require('../../../database.js');
 const { authMiddleware } = require('../middleware/auth');
 
 // POST /api/sales (Create Pending Sales Order — stock deducted at cashier approval)

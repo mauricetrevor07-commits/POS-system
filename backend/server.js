@@ -45,17 +45,17 @@ app.use(async (req, res, next) => {
 app.use(express.static(path.join(__dirname, '../renderer')));
 app.use('/templates', express.static(path.join(__dirname, '../renderer/templates')));
 app.use('/templates', express.static(path.join(__dirname, 'templates')));
-app.use('/api', authRoutes);
-app.use('/api/sales', salesRoutes);
-app.use('/api/products', productRoutes);
-app.use('/api/users', userRoutes);
-app.use('/api/', branchRoutes);
-app.use('/api/payments', paymentRoutes);
-app.use('/api/reports', reportRoutes);
-app.use('/api/transfers', transferRoutes);
-app.use('/api/settings', settingsRoutes);
-app.use('/api/customers', customerRoutes);
-app.use('/api/notifications', notificationRoutes);
+app.use('/api/auth', require('./src/modules/auth/auth.routes.js'));
+app.use('/api/sales', require('./src/modules/sales/sales.routes.js'));
+app.use('/api/products', require('./src/modules/products/products.routes.js'));
+app.use('/api/users', require('./src/modules/users/users.routes.js'));
+app.use('/api/branches', require('./src/modules/branches/branch.routes.js'));
+app.use('/api/payments', require('./src/modules/payments/payments.routes.js'));
+app.use('/api/reports', require('./src/modules/reports/report.routes.js'));
+app.use('/api/transfers', require('./src/modules/stock-transfers/transfers.routes.js'));
+app.use('/api/settings', require('./src/modules/settings/settings.routes.js'));
+app.use('/api/customers', require('./src/modules/customers/customer.routes.js'));
+app.use('/api/notifications', require('./src/modules/notifications/notification.routes.js'));
 
 app.all('/api/*', (req, res) => {
   res.status(404).json({ error: `API route ${req.method} ${req.originalUrl} not found`});

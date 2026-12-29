@@ -3,7 +3,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
-const db = require('../database.js');
+const db = require('../../../database.js');
 const {
   authMiddleware,
   adminOnly,
