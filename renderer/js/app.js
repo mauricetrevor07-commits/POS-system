@@ -8,7 +8,7 @@ async function initApp() {
   let role = localStorage.getItem('userRole');
 
   if (!token || !role) {
-    const probe = await fetch('/api/branch').catch(() => null);
+    const probe = await fetch('/api/branches').catch(() => null);
     if (probe && probe.ok) {
       token = 'dev-bypass-token';
       role = 'admin';
@@ -26,7 +26,7 @@ async function initApp() {
   }
 
   try {
-    const response = await fetch('/api/branch', {
+    const response = await fetch('/api/branchess', {
       headers: { 'X-Auth-Token': token }
     });
 

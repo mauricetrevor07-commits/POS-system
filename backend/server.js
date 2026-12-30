@@ -63,6 +63,8 @@ app.use('/api/transfers',     require('./src/modules/stock-transfers/transfers.r
 app.use('/api/settings',      require('./src/modules/settings/settings.routes.js'));
 app.use('/api/customers',     require('./src/modules/customers/customer.routes.js'));
 app.use('/api/notifications', require('./src/modules/notifications/notification.routes.js'));
+app.use('/api/branches',      require('./src/modules/branches/branch.routes.js'));
+app.use('/api/branch',        require('./src/modules/branches/branch.routes.js'));
 
 app.all('/api/*', (req, res) => {
   res.status(404).json({ error: `API route ${req.method} ${req.originalUrl} not found` });
