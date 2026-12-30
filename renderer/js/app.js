@@ -26,7 +26,7 @@ async function initApp() {
   }
 
   try {
-    const response = await fetch('/api/branchess', {
+    const response = await fetch('/api/branches', {
       headers: { 'X-Auth-Token': token }
     });
 
