@@ -8,21 +8,10 @@ async function initApp() {
   let role = localStorage.getItem('userRole');
 
   if (!token || !role) {
-    const probe = await fetch('/api/branches').catch(() => null);
-    if (probe && probe.ok) {
-      token = 'dev-bypass-token';
-      role = 'admin';
-      localStorage.setItem('authToken', token);
-      localStorage.setItem('userRole', role);
-      localStorage.setItem('username', 'admin');
-      localStorage.setItem('userName', 'Administrator (Dev)');
-      localStorage.setItem('userBranchId', '1');
-    } else {
-      document.getElementById('app-container').style.display = 'none';
-      document.getElementById('login-container').style.display = 'flex';
-      if (typeof Login !== 'undefined') Login.render();
-      return;
-    }
+    document.getElementById('app-container').style.display = 'none';
+    document.getElementById('login-container').style.display = 'flex';
+    if (typeof Login !== 'undefined') Login.render();
+    return;
   }
 
   try {
@@ -116,7 +105,7 @@ function buildSidebar() {
       </div>
       <div class="user-info">
         <span class="user-name">${escapeHTML(currentUser?.name || currentUser?.username || 'User')}</span>
-        <span class="user-role">${isAdmin ? 'Admin' : 'Staff'} &bull; ${escapeHTML(currentBranch?.name || 'Main Branch')}</span>
+        <span class="user-role">${isAdmin ? 'Admin' : (currentUser.role === 'cashier' ? 'Cashier' : 'Staff')} &bull; ${escapeHTML(currentBranch?.name || 'Main Branch')}</span>
       </div>
     </li>
   `;

@@ -1,11 +1,12 @@
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('crypto');
+const { config } = require('./src/config');
 
 // Create a high-performance connection pool from the Neon DATABASE_URL
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },   // required for Neon
+  connectionString: config.databaseUrl,
+  ssl: config.dbSslRejectUnauthorized ? { rejectUnauthorized: true } : { rejectUnauthorized: false },
   max: 50,                              // enhanced connection ceiling
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 15000
@@ -74,9 +75,13 @@ async function init() {
     is_active BOOLEAN DEFAULT true,
     last_seen_at TIMESTAMPTZ DEFAULT NOW(),
     enrolled_at TIMESTAMPTZ DEFAULT NOW(),
-    revoked_at TIMESTAMPTZ
+    revoked_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ
     )
     `);
+  try {
+    await query("ALTER TABLE authorized_devices ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ");
+  } catch (_) {}
 
   const branchCount = await query("SELECT COUNT(*)::int FROM branches");
   if (branchCount.rows[0].count === 0) {
@@ -98,7 +103,10 @@ async function init() {
   `);
   const admin = await query("SELECT id FROM users WHERE LOWER(username) = 'admin'");
   if (admin.rows.length === 0) {
-    const hash = bcrypt.hashSync('admin123', 10);
+    if (!config.initialAdminPassword || config.initialAdminPassword.length < 12) {
+      throw new Error('No admin user exists. Set INITIAL_ADMIN_PASSWORD (at least 12 characters) to seed the initial admin account.');
+    }
+    const hash = await bcrypt.hash(config.initialAdminPassword, 10);
     await query("INSERT INTO users (id, username, password, role, name, branch_id) VALUES ($1,$2,$3,$4,$5,$6)",
       [randomUUID(), 'admin', hash, 'admin', 'Administrator', null]);
   }
@@ -116,7 +124,7 @@ async function init() {
   `);
   const setting = await query("SELECT value FROM settings WHERE key = 'admin_whatsapp_number'");
   if (setting.rows.length === 0) {
-    await query("INSERT INTO settings (key, value) VALUES ('admin_whatsapp_number', $1)", [process.env.DEFAULT_WHATSAPP || '+254722341025']);
+    await query("INSERT INTO settings (key, value) VALUES ('admin_whatsapp_number', $1)", [config.defaultWhatsapp]);
   }
   const ipSetting = await query("SELECT value FROM settings WHERE key = 'ip_restriction_enabled'");
   if (ipSetting.rows.length === 0) {

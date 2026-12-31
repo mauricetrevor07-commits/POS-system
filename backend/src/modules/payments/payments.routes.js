@@ -1,80 +1,61 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../../../database.js');
-const jwt = require('jsonwebtoken');
-const { authMiddleware, adminOnly } = require('../../../middleware/auth');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'autopak-super-secret-key-2026';
-
-const requireAdmin = (req, res, next) => {
-  try {
-    const token = req.headers['x-auth-token'] || req.headers['authorization']?.split(' ')[1];
-    if (!token) return res.status(401).json({ error: 'Unauthorized' });
-    const decoded = jwt.verify(token, JWT_SECRET);
-    if (decoded.role !== 'admin') return res.status(403).json({ error: 'Admin access required' });
-    req.user = decoded;
-    next();
-  } catch (err) {
-    res.status(401).json({ error: 'Invalid token' });
-  }
-};
+const { config } = require('../../config');
+const { authMiddleware, requireRole, adminOnly, requireBranch, getUserBranchId } = require('../../../middleware/auth');
+const { asyncHandler, AppError } = require('../../../middleware/errorHandler');
+const { parsePositiveNumber, parseNonNegativeNumber } = require('../../platform/validation');
 
 // GET /api/payments/pending
-router.get('/pending', authMiddleware, async (req, res) => {
-  try {
-    const isAdmin = req.user.role === 'admin';
-    const userBranch = req.user.branch_id || 1;
-    const params = [];
-    let whereClause = `WHERE s.payment_status = 'pending_payment'`;
-    if (!isAdmin) {
-      whereClause += `AND s.branch_id = $1`;
-      params.push(userBranch);
-    }
-
-    const result = await db.query(`
-      SELECT s.*, c.name AS customer_name, c.kra_pin AS customer_kra_pin, b.name AS branch_name
-      FROM sales s
-      LEFT JOIN customers c ON s.customer_id = c.id
-      LEFT JOIN branches b ON s.branch_id = b.id
-      ${whereClause}
-      ORDER BY s.timestamp DESC
-    `, params);
-
-    for (let sale of result.rows) {
-      // FIXED: changed "saleId" to saleid
-      const items = await db.query('SELECT * FROM sale_items WHERE saleid = $1', [sale.id]);
-      sale.items = items.rows;
-    }
-    res.json(result.rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-//credit alerts
-router.get('/credit-alerts', authMiddleware, adminOnly, async (req, res) => {
-  try {
-    const result = await db.query(`
-      SELECT s.*, c.name AS customer_name, c.phone AS customer_phone
-      FROM sales s
-      LEFT JOIN customers c ON s.customer_id = c.id
-      WHERE s.paymentMethod = 'credit' AND s.payment_status != 'rejected' AND s.status != 'settled'
-      ORDER BY s.due_date ASC
-      `);
-      res.json({ all: result.rows, overdue_count: 0, due_today_count: 0 });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// POST /api/payments/credit-alerts (ADDED MISSING ROUTE)
-router.post('/mpesa-stk-demo', authMiddleware, async (req,res) => {
-  const { phone, amount, order_ref } = req.body;
-  if (!phone || !amount || parseFloat(amount) <= 0) {
-    return res.status(400).json({error: 'Customer phone number and MPESA amount are required. '});
+router.get('/pending', authMiddleware, requireRole('admin', 'cashier', 'staff'), requireBranch, asyncHandler(async (req, res) => {
+  const isAdmin = req.user.role === 'admin';
+  const params = [];
+  let whereClause = `WHERE s.payment_status = 'pending_payment'`;
+  if (!isAdmin) {
+    whereClause += ` AND s.branch_id = $1`;
+    params.push(req.userBranchId);
   }
 
-  //stk push demo
+  const result = await db.query(`
+    SELECT s.*, c.name AS customer_name, c.kra_pin AS customer_kra_pin, b.name AS branch_name
+    FROM sales s
+    LEFT JOIN customers c ON s.customer_id = c.id
+    LEFT JOIN branches b ON s.branch_id = b.id
+    ${whereClause}
+    ORDER BY s.timestamp DESC
+  `, params);
+
+  for (const sale of result.rows) {
+    const items = await db.query('SELECT * FROM sale_items WHERE saleid = $1', [sale.id]);
+    sale.items = items.rows;
+  }
+  res.json(result.rows);
+}));
+
+// GET /api/payments/credit-alerts
+router.get('/credit-alerts', authMiddleware, adminOnly, asyncHandler(async (req, res) => {
+  const result = await db.query(`
+    SELECT s.*, c.name AS customer_name, c.phone AS customer_phone
+    FROM sales s
+    LEFT JOIN customers c ON s.customer_id = c.id
+    WHERE s.paymentMethod = 'credit' AND s.payment_status != 'rejected' AND s.status != 'settled'
+    ORDER BY s.due_date ASC
+  `);
+  res.json({ all: result.rows, overdue_count: 0, due_today_count: 0 });
+}));
+
+// POST /api/payments/mpesa-stk-demo (disabled in production)
+router.post('/mpesa-stk-demo', authMiddleware, (req, res) => {
+  if (config.isProduction) {
+    return res.status(404).json({ error: 'Demo M-Pesa endpoint is disabled in production.', code: 'ENDPOINT_DISABLED' });
+  }
+
+  const { phone, amount } = req.body || {};
+  if (typeof phone !== 'string' || !phone.trim()) {
+    throw new AppError(400, 'INVALID_INPUT', 'Customer phone number and M-Pesa amount are required.');
+  }
+  const parsedAmount = parsePositiveNumber(amount, 'amount');
+
   const mockCheckoutId = 'ws_CO_' + Date.now();
   const mockReceipt = 'S' + Math.random().toString(36).substring(2, 10).toUpperCase();
 
@@ -85,127 +66,192 @@ router.post('/mpesa-stk-demo', authMiddleware, async (req,res) => {
     CheckoutRequestID: mockCheckoutId,
     ResponseCode: '0',
     ResponseDescription: 'Success. Request accepted for processing',
-    CustomerMessage: `STK prompt for KES ${parseFloat(amount).toFixed(2)} sent to ${phone}.`,
+    CustomerMessage: `STK prompt for KES ${parsedAmount.toFixed(2)} sent to ${phone.trim()}.`,
     simulated_receipt: mockReceipt
   });
 });
 
 // PUT /api/payments/:id/approve
-router.put('/:id/approve', authMiddleware, async (req, res) => {
+router.put('/:id/approve', authMiddleware, requireRole('admin', 'cashier'), asyncHandler(async (req, res) => {
   const saleId = req.params.id;
   const {
     paymentMethod,
     cash_amount = 0,
     mpesa_amount = 0,
-    cash_tendered = 0,
+    cash_tendered,
     payment_reference = null
   } = req.body || {};
+
+  const cashAmt = parseNonNegativeNumber(cash_amount, 'cash_amount', 0);
+  const mpesaAmt = parseNonNegativeNumber(mpesa_amount, 'mpesa_amount', 0);
+  const tendered = cash_tendered !== undefined && cash_tendered !== null && cash_tendered !== ''
+    ? parseNonNegativeNumber(cash_tendered, 'cash_tendered', 0)
+    : cashAmt;
 
   const client = await db.connect();
 
   try {
     await client.query('BEGIN');
     const saleRes = await client.query(
-      'SELECT * FROM sales WHERE id = $1 AND payment_status = $2 FOR UPDATE',
-       [saleId, 'pending_payment']
-      );
-    if (!saleRes.rows.length) throw new Error('Sale not found or already confirmed');
-    
+      'SELECT * FROM sales WHERE id = $1 FOR UPDATE',
+      [saleId]
+    );
+    if (!saleRes.rows.length) {
+      throw new AppError(404, 'SALE_NOT_FOUND', 'Sale not found.');
+    }
+
     const sale = saleRes.rows[0];
+    if (req.user.role !== 'admin') {
+      const userBranchId = getUserBranchId(req.user);
+      if (!userBranchId || Number(sale.branch_id) !== userBranchId) {
+        throw new AppError(403, 'FORBIDDEN_BRANCH', 'You can only approve payments for your assigned branch.');
+      }
+      if (sale.created_by && sale.created_by === req.user.username) {
+        throw new AppError(403, 'SELF_APPROVAL_FORBIDDEN', 'You cannot approve an order you created.');
+      }
+    }
+
+    if (sale.payment_status !== 'pending_payment') {
+      throw new AppError(409, 'SALE_ALREADY_PROCESSED', 'Sale has already been processed.');
+    }
+
     const totalDue = parseFloat(sale.total || 0);
-    const cashAmt = parseFloat(cash_amount) || 0;
-    const mpesaAmt = parseFloat(mpesa_amount) || 0;
-    const tendered = parseFloat(cash_tendered) || cashAmt;
     const method = paymentMethod || sale.paymentmethod || 'cash';
 
-    // full payment validation
-    if (method !== 'credit' && (cashAmt + mpesaAmt + 0.01) < totalDue) {
-      throw new Error (`paid amount (KES ${(cashAmt + mpesaAmt).toFixed(2)}) is less than Total Due (KES ${totalDue.toFixed(2)})`);
-    }
-    if (mpesaAmt > 0 && (!payment_reference || !payment_reference.trim())) {
-      throw new Error('M-PESA transaction code is required when M-Pesa amount > 0');
+    if (method !== 'credit') {
+      if ((cashAmt + mpesaAmt + 0.01) < totalDue) {
+        throw new AppError(
+          400,
+          'INSUFFICIENT_PAYMENT',
+          `Paid amount (KES ${(cashAmt + mpesaAmt).toFixed(2)}) is less than Total Due (KES ${totalDue.toFixed(2)}).`
+        );
+      }
+      if ((tendered + 0.01) < cashAmt) {
+        throw new AppError(400, 'INSUFFICIENT_TENDER', 'Cash tendered cannot be less than cash amount applied.');
+      }
     }
 
-    const rawRef = payment_reference || sale.payment_reference || (mpesaAmt > 0 ? `MPESA -${Date.now().toString(36).toUpperCase()}` : null);
-    const cleanRef = rawRef ? rawRef.trim().toUpperCase() : null;
+    const rawRef = (typeof payment_reference === 'string' && payment_reference.trim())
+      ? payment_reference
+      : sale.payment_reference;
+    const cleanRef = rawRef ? String(rawRef).trim().toUpperCase() : null;
+
+    if (mpesaAmt > 0 && !cleanRef) {
+      throw new AppError(400, 'MPESA_REF_REQUIRED', 'M-PESA transaction code is required when M-Pesa amount > 0.');
+    }
+
     if (cleanRef && !['N/A', 'CASH', 'NONE'].includes(cleanRef)) {
       const dup = await client.query(
-        `SELECT id FROM sales WHERE UPPER(TRIM(payment_reference)) = $1 AND id <> $2 AND payment_status <> 'rejected' AND status <> 'cancelled' LIMIT 1`,
+        `SELECT id FROM sales
+         WHERE UPPER(TRIM(payment_reference)) = $1
+           AND id <> $2
+           AND payment_status <> 'rejected'
+           AND status <> 'cancelled'
+         LIMIT 1`,
         [cleanRef, saleId]
       );
-      if (dup.rows.length) throw new Error(`Transaction code "${cleanRef}" has already been used.`);
+      if (dup.rows.length) {
+        throw new AppError(409, 'DUPLICATE_PAYMENT_REFERENCE', `Transaction code "${cleanRef}" has already been used.`);
+      }
     }
 
     const changeGiven = Math.max(0, Math.round((tendered - cashAmt) * 100) / 100);
 
-    //stock deduction
+    // Atomic guarded stock deduction
     const items = await client.query('SELECT * FROM sale_items WHERE saleid = $1', [saleId]);
-    
     for (const item of items.rows) {
-        const stockRes = await client.query(
-          `SELECT stock FROM branch_stock WHERE branch_id = $1 AND product_id = $2 FOR UPDATE`,
-          [sale.branch_id, item.productid]
-        );
-        const avail = stockRes.rows.length ? parseFloat(stockRes.rows[0].stock) :0;
-        if (avail < parseFloat(item.quantity)) {
-          throw new Error(`Insufficient stock for ${item.productname} (available: ${avail})`);
-        }
-      await client.query(
-        `UPDATE branch_stock SET stock = stock - $1 WHERE branch_id = $2 AND product_id = $3`,
-        [item.quantity, sale.branch_id, item.productid]
+      const qty = parsePositiveNumber(item.quantity, 'item quantity');
+      const stockUpdate = await client.query(
+        `UPDATE branch_stock SET stock = stock - $1
+         WHERE branch_id = $2 AND product_id = $3 AND stock >= $1`,
+        [qty, sale.branch_id, item.productid]
       );
+      if (stockUpdate.rowCount === 0) {
+        throw new AppError(409, 'INSUFFICIENT_STOCK', `Insufficient stock for ${item.productname || item.productid}.`);
+      }
     }
 
     const updatedRes = await client.query(
       `UPDATE sales
-      SET payment_status = 'approved',
-          paymentMethod = $1,
-          cash_amount = $2,
-          mpesa_amount = $3,
-          cash_tendered = $4,
-          change_given = $5,
-          payment_reference = $6,
-          confirmed_by = $7,
-          confirmed_at = NOW()
-      WHERE id = $8
-      RETURNING *`,
-    [method, cashAmt, mpesaAmt, tendered, changeGiven, cleanRef, req.user.username, saleId]
+       SET payment_status = 'approved',
+           paymentMethod = $1,
+           cash_amount = $2,
+           mpesa_amount = $3,
+           cash_tendered = $4,
+           change_given = $5,
+           payment_reference = $6,
+           confirmed_by = $7,
+           confirmed_at = NOW()
+       WHERE id = $8
+       RETURNING *`,
+      [method, cashAmt, mpesaAmt, tendered, changeGiven, cleanRef, req.user.username, saleId]
     );
 
     const custRes = sale.customer_id
       ? await client.query('SELECT name, kra_pin FROM customers WHERE id = $1', [sale.customer_id])
-      : {rows: [] };
+      : { rows: [] };
 
     await client.query('COMMIT');
 
     res.json({
-       success: true,
-       sale: {
+      success: true,
+      sale: {
         ...updatedRes.rows[0],
         customer_name: custRes.rows[0]?.name || 'walk-in customer',
         customer_kra_pin: custRes.rows[0]?.kra_pin || null,
         items: items.rows
-       }
-       });
-      } catch (err) {
-        await client.query('ROLLBACK');
-        res.status(400).json({ error: err.message });
-      } finally {
-        client.release();
       }
     });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (err.code === '23505' && err.constraint === 'idx_unique_payment_reference') {
+      throw new AppError(409, 'DUPLICATE_PAYMENT_REFERENCE', 'That transaction code has already been used.');
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}));
 
 // PUT /api/payments/:id/reject
-router.put('/:id/reject', authMiddleware, async (req, res) => {
+router.put('/:id/reject', authMiddleware, requireRole('admin', 'cashier'), asyncHandler(async (req, res) => {
+  const saleId = req.params.id;
+  const client = await db.connect();
+
   try {
-    await db.query(
+    await client.query('BEGIN');
+    const saleRes = await client.query('SELECT id, branch_id, created_by, payment_status FROM sales WHERE id = $1 FOR UPDATE', [saleId]);
+    if (!saleRes.rows.length) {
+      throw new AppError(404, 'SALE_NOT_FOUND', 'Sale not found.');
+    }
+
+    const sale = saleRes.rows[0];
+    if (req.user.role !== 'admin') {
+      const userBranchId = getUserBranchId(req.user);
+      if (!userBranchId || Number(sale.branch_id) !== userBranchId) {
+        throw new AppError(403, 'FORBIDDEN_BRANCH', 'You can only reject orders for your assigned branch.');
+      }
+      if (sale.created_by && sale.created_by === req.user.username) {
+        throw new AppError(403, 'SELF_APPROVAL_FORBIDDEN', 'You cannot reject an order you created.');
+      }
+    }
+
+    if (sale.payment_status !== 'pending_payment') {
+      throw new AppError(409, 'SALE_ALREADY_PROCESSED', 'Sale has already been processed.');
+    }
+
+    await client.query(
       `UPDATE sales SET payment_status = 'rejected', status = 'cancelled' WHERE id = $1 AND payment_status = 'pending_payment'`,
-       [req.params.id]
-      );
+      [saleId]
+    );
+    await client.query('COMMIT');
     res.json({ success: true, message: 'Order cancelled' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
-});
+}));
 
 module.exports = router;
