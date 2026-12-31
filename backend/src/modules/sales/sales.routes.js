@@ -2,14 +2,16 @@ const express = require('express');
 const router = express.Router();
 const { randomUUID } = require('crypto');
 const db = require('../../../database.js');
-const { authMiddleware } = require('../../../middleware/auth');
+const { config } = require('../../config');
+const { authMiddleware, adminOnly, requireBranch } = require('../../../middleware/auth');
+const { asyncHandler, AppError } = require('../../../middleware/errorHandler');
+const { parsePositiveInt, parsePositiveNumber, parseNonNegativeNumber } = require('../../platform/validation');
 
 // POST /api/sales (Create Pending Sales Order — stock deducted at cashier approval)
-router.post('/', authMiddleware, async (req, res) => {
+router.post('/', authMiddleware, requireBranch, asyncHandler(async (req, res) => {
   const {
     branch_id,
     customer_id,
-    vat_rate,
     items,
     idempotency_key,
     paymentMethod,
@@ -20,16 +22,36 @@ router.post('/', authMiddleware, async (req, res) => {
     mpesa_amount
   } = req.body || {};
 
-  if (!items || !items.length) return res.status(400).json({ error: 'Cart is empty' });
-  if (!idempotency_key) return res.status(400).json({ error: 'Security Error: Idempotency key missing' });
+  if (!Array.isArray(items) || !items.length) {
+    throw new AppError(400, 'EMPTY_CART', 'Cart is empty.');
+  }
+  if (typeof idempotency_key !== 'string' || !idempotency_key.trim()) {
+    throw new AppError(400, 'MISSING_IDEMPOTENCY_KEY', 'Security Error: Idempotency key missing.');
+  }
 
-  const saleBranchId = req.user.role === 'staff'
-    ? (req.user.branch_id || 1)
-    : (parseInt(branch_id, 10) || req.user.branch_id || 1);
-  const finalCustomerId = (customer_id && customer_id.trim() !== '') ? customer_id.trim() : null;
-  const finalVatRate = (vat_rate !== undefined && vat_rate !== null) ? parseFloat(vat_rate) : 0.16;
+  let saleBranchId;
+  if (req.user.role === 'admin') {
+    saleBranchId = (branch_id !== undefined && branch_id !== null && branch_id !== '')
+      ? parsePositiveInt(branch_id, 'branch_id')
+      : (req.user.branch_id ? parsePositiveInt(req.user.branch_id, 'branch_id') : null);
+    if (!saleBranchId) {
+      throw new AppError(400, 'BRANCH_REQUIRED', 'Valid branch_id is required.');
+    }
+  } else {
+    saleBranchId = req.userBranchId;
+  }
+
+  const cashAmt = parseNonNegativeNumber(cash_amount, 'cash_amount', 0);
+  const mpesaAmt = parseNonNegativeNumber(mpesa_amount, 'mpesa_amount', 0);
+
+  const finalCustomerId = (typeof customer_id === 'string' && customer_id.trim() !== '') ? customer_id.trim() : null;
+  // VAT always comes from server configuration, never from the client request
+  const finalVatRate = config.vatRate;
   const paymentStatus = 'pending_payment';
-  const cleanRef = payment_reference ? payment_reference.trim().toUpperCase() : null;
+  const cleanRef = (typeof payment_reference === 'string' && payment_reference.trim())
+    ? payment_reference.trim().toUpperCase()
+    : null;
+  const cleanIdempotencyKey = idempotency_key.trim();
 
   const client = await db.connect();
 
@@ -37,7 +59,7 @@ router.post('/', authMiddleware, async (req, res) => {
     await client.query('BEGIN');
 
     // 1. Idempotency Check
-    const checkExisting = await client.query('SELECT id FROM sales WHERE idempotency_key = $1', [idempotency_key]);
+    const checkExisting = await client.query('SELECT id FROM sales WHERE idempotency_key = $1', [cleanIdempotencyKey]);
     if (checkExisting.rows.length > 0) {
       await client.query('ROLLBACK');
       return res.status(200).json({ success: true, message: 'Sale already processed', id: checkExisting.rows[0].id });
@@ -54,10 +76,11 @@ router.post('/', authMiddleware, async (req, res) => {
         [cleanRef]
       );
       if (dupRef.rows.length > 0) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({
-          error: `Transaction code "${cleanRef}" has already been used on Sale #${dupRef.rows[0].id.slice(0, 8).toUpperCase()}.`
-        });
+        throw new AppError(
+          409,
+          'DUPLICATE_PAYMENT_REFERENCE',
+          `Transaction code "${cleanRef}" has already been used on Sale #${dupRef.rows[0].id.slice(0, 8).toUpperCase()}.`
+        );
       }
     }
 
@@ -66,14 +89,18 @@ router.post('/', authMiddleware, async (req, res) => {
 
     // 3. Validate Items & Available Stock (do NOT deduct yet — deducted on cashier confirm)
     for (const item of items) {
-      const qty = parseFloat(item.quantity);
-      if (!qty || qty <= 0) throw new Error('Invalid item quantity');
+      if (!item || typeof item.productId !== 'string' || !item.productId.trim()) {
+        throw new AppError(400, 'INVALID_PRODUCT', 'Each item must include a valid productId.');
+      }
+      const qty = parsePositiveNumber(item.quantity, 'quantity');
 
       const prodResult = await client.query(
         'SELECT id, name, price FROM products WHERE id = $1',
         [item.productId]
       );
-      if (!prodResult.rows.length) throw new Error('Product not found');
+      if (!prodResult.rows.length) {
+        throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Product not found.');
+      }
       const product = prodResult.rows[0];
 
       const stockResult = await client.query(
@@ -92,7 +119,7 @@ router.post('/', authMiddleware, async (req, res) => {
       }
 
       if (currentStock < qty) {
-        throw new Error(`Insufficient stock for ${product.name}. Available: ${currentStock}, Requested: ${qty}`);
+        throw new AppError(409, 'INSUFFICIENT_STOCK', `Insufficient stock for ${product.name}. Available: ${currentStock}, Requested: ${qty}`);
       }
 
       const price = parseFloat(product.price);
@@ -110,8 +137,6 @@ router.post('/', authMiddleware, async (req, res) => {
     const vatAmount = finalVatRate > 0 ? Math.round(subtotal * finalVatRate * 100) / 100 : 0;
     const total = Math.round((subtotal + vatAmount) * 100) / 100;
     const saleId = randomUUID();
-    const cashAmt = parseFloat(cash_amount) || 0;
-    const mpesaAmt = parseFloat(mpesa_amount) || 0;
 
     // 5. Insert Sale as pending_payment
     await client.query(
@@ -123,7 +148,7 @@ router.post('/', authMiddleware, async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'completed',$16)`,
       [
         saleId,
-        idempotency_key,
+        cleanIdempotencyKey,
         saleBranchId,
         finalCustomerId,
         subtotal,
@@ -188,62 +213,50 @@ router.post('/', authMiddleware, async (req, res) => {
   } catch (err) {
     await client.query('ROLLBACK');
     if (err.code === '23505' && err.constraint === 'idx_unique_payment_reference') {
-      res.status(409).json({ error: `Transaction code "${cleanRef}" has already been used.` });
-    } else {
-      res.status(500).json({ error: err.message });
+      throw new AppError(409, 'DUPLICATE_PAYMENT_REFERENCE', `Transaction code "${cleanRef}" has already been used.`);
     }
+    throw err;
   } finally {
     client.release();
   }
-});
+}));
 
 // GET /api/sales (Sales History)
-router.get('/', authMiddleware, async (req, res) => {
-  try {
-    const isAdmin = req.user.role === 'admin';
-    const userBranch = req.user.branch_id || 1;
+router.get('/', authMiddleware, requireBranch, asyncHandler(async (req, res) => {
+  const isAdmin = req.user.role === 'admin';
 
-    let sql = `
-      SELECT s.*, c.name AS customer_name, c.kra_pin AS customer_kra_pin
-      FROM sales s
-      LEFT JOIN customers c ON s.customer_id = c.id
-    `;
-    const params = [];
+  let sql = `
+    SELECT s.*, c.name AS customer_name, c.kra_pin AS customer_kra_pin
+    FROM sales s
+    LEFT JOIN customers c ON s.customer_id = c.id
+  `;
+  const params = [];
 
-    if (!isAdmin) {
-      sql += ' WHERE s.branch_id = $1';
-      params.push(userBranch);
-    }
-
-    sql += ' ORDER BY s.timestamp DESC';
-
-    const sales = await db.query(sql, params);
-
-    for (const sale of sales.rows) {
-      const items = await db.query('SELECT * FROM sale_items WHERE saleid = $1', [sale.id]);
-      sale.items = items.rows;
-    }
-
-    res.json(sales.rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  if (!isAdmin) {
+    sql += ' WHERE s.branch_id = $1';
+    params.push(req.userBranchId);
   }
-});
+
+  sql += ' ORDER BY s.timestamp DESC';
+
+  const sales = await db.query(sql, params);
+
+  for (const sale of sales.rows) {
+    const items = await db.query('SELECT * FROM sale_items WHERE saleid = $1', [sale.id]);
+    sale.items = items.rows;
+  }
+
+  res.json(sales.rows);
+}));
 
 // PUT /api/sales/:id/branch (Admin: reassign/alter sale branch)
-router.put('/:id/branch', authMiddleware, async (req, res) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({ error: 'Only admins can alter a sale branch.' });
+router.put('/:id/branch', authMiddleware, adminOnly, asyncHandler(async (req, res) => {
+  const newBranchId = parsePositiveInt(req.body?.branch_id, 'branch_id');
+  const result = await db.query('UPDATE sales SET branch_id = $1 WHERE id = $2 RETURNING id', [newBranchId, req.params.id]);
+  if (!result.rows.length) {
+    throw new AppError(404, 'SALE_NOT_FOUND', 'Sale not found.');
   }
-  const newBranchId = parseInt(req.body?.branch_id, 10);
-  if (!newBranchId) return res.status(400).json({ error: 'Valid branch_id is required.' });
-
-  try {
-    await db.query('UPDATE sales SET branch_id = $1 WHERE id = $2', [newBranchId, req.params.id]);
-    res.json({ success: true, branch_id: newBranchId });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+  res.json({ success: true, branch_id: newBranchId });
+}));
 
 module.exports = router;

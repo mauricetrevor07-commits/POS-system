@@ -51,7 +51,7 @@ const Users = {
 
       const roleBadge = clone.querySelector('.data-role');
       roleBadge.textContent = u.role.toUpperCase();
-      roleBadge.className = `badge data-role ${u.role === 'admin' ? 'badge-primary' : 'badge-secondary'}`;
+      roleBadge.className = `badge data-role ${u.role === 'admin' ? 'badge-primary' : (u.role === 'cashier' ? 'badge-warning' : 'badge-secondary')}`;
 
       const branchBadge = clone.querySelector('.data-branch');
       const bLabel = u.branch_id ? `Branch ${u.branch_id}` : 'All Branches';
@@ -100,10 +100,13 @@ const Users = {
       clone.querySelector('#userBranch').value = user.branch_id ? String(user.branch_id) : '';
     }
 
-    const defaultStaffPerms = ['pos', 'pending-payments', 'transfers', 'customers', 'sales'];
-    const initialPerms = user
-      ? (Array.isArray(user.permissions) ? user.permissions : defaultStaffPerms)
-      : defaultStaffPerms;
+    const defaultPermsByRole = {
+      cashier: ['pending-payments', 'sales', 'customers'],
+      staff: ['pos', 'transfers', 'customers', 'sales']
+    };
+    const initialPerms = user && Array.isArray(user.permissions)
+      ? user.permissions
+      : null;
 
     document.body.appendChild(clone);
 
@@ -113,10 +116,11 @@ const Users = {
 
     const syncRolePermissions = () => {
       const isAdmin = roleSelect.value === 'admin';
+      const perms = initialPerms || defaultPermsByRole[roleSelect.value] || defaultPermsByRole.staff;
       if (hint) hint.style.display = isAdmin ? 'inline' : 'none';
       checkboxes.forEach(cb => {
         cb.disabled = isAdmin;
-        cb.checked = isAdmin ? true : initialPerms.includes(cb.value);
+        cb.checked = isAdmin ? true : perms.includes(cb.value);
       });
     };
 
