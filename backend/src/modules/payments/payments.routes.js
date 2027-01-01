@@ -5,6 +5,7 @@ const { config } = require('../../config');
 const { authMiddleware, requireRole, adminOnly, requireBranch, getUserBranchId } = require('../../../middleware/auth');
 const { asyncHandler, AppError } = require('../../../middleware/errorHandler');
 const { parsePositiveNumber, parseNonNegativeNumber } = require('../../platform/validation');
+const darajaservice = require('./daraja.service');
 
 // GET /api/payments/pending
 router.get('/pending', authMiddleware, requireRole('admin', 'cashier', 'staff'), requireBranch, asyncHandler(async (req, res) => {
@@ -252,6 +253,123 @@ router.put('/:id/reject', authMiddleware, requireRole('admin', 'cashier'), async
   } finally {
     client.release();
   }
+}));
+
+// POST /api/payments/mpesa-stk — initiate STK push for a pending sale
+router.post('/mpesa-stk', authMiddleware, requireRole('admin', 'cashier', 'staff'), requireBranch, asyncHandler(async (req, res) => {
+  if (!config.darajaConfigured) {
+    throw new AppError(503, 'MPESA_UNAVAILABLE', 'M-Pesa is not configured for this environment.');
+  }
+
+  const { sale_id, phone } = req.body || {};
+  if (typeof sale_id !== 'string' || !sale_id.trim()) {
+    throw new AppError(400, 'INVALID_INPUT', 'sale_id is required.');
+  }
+  if (typeof phone !== 'string' || !phone.trim()) {
+    throw new AppError(400, 'INVALID_INPUT', 'Customer phone number is required.');
+  }
+
+  const normalizedPhone = darajaService.normalizePhone(phone);
+  if (!/^254\d{9}$/.test(normalizedPhone)) {
+    throw new AppError(400, 'INVALID_PHONE', 'Enter a valid Safaricom number, e.g. 07XX XXX XXX.');
+  }
+
+  const saleRes = await db.query('SELECT * FROM sales WHERE id = $1', [sale_id.trim()]);
+  if (!saleRes.rows.length) {
+    throw new AppError(404, 'SALE_NOT_FOUND', 'Sale not found.');
+  }
+  const sale = saleRes.rows[0];
+
+  // Branch authorization
+  if (req.user.role !== 'admin') {
+    const userBranchId = getUserBranchId(req.user);
+    if (!userBranchId || Number(sale.branch_id) !== userBranchId) {
+      throw new AppError(403, 'FORBIDDEN_BRANCH', 'You can only prompt payment for sales in your branch.');
+    }
+  }
+
+  if (sale.payment_status !== 'pending_payment') {
+    throw new AppError(409, 'SALE_ALREADY_PROCESSED', 'Sale has already been processed.');
+  }
+
+  if (sale.mpesa_receipt) {
+    throw new AppError(409, 'ALREADY_PAID', 'This sale has already been paid via M-Pesa.');
+  }
+
+  if (sale.mpesa_checkout_request_id && sale.mpesa_result_code === null) {
+    throw new AppError(409, 'STK_IN_PROGRESS', 'An M-Pesa prompt is already in progress for this sale.');
+  }
+
+  const mpesaAmount = Number(sale.mpesa_amount || 0);
+  const totalAmount = Number(sale.total || 0);
+  const amount = mpesaAmount > 0 ? mpesaAmount : totalAmount;
+  if (!(amount > 0)) {
+    throw new AppError(400, 'INVALID_AMOUNT', 'Sale has no positive M-Pesa amount to charge.');
+  }
+
+  const accountRef = `SALE-${sale.id.slice(0, 8).toUpperCase()}`;
+  const result = await darajaService.stkPush({
+    phone: normalizedPhone,
+    amount,
+    accountReference: accountRef,
+    transactionDesc: `Autopak POS ${accountRef}`
+  });
+
+  // Clear previous attempt's state so this becomes the active push
+  await db.query(
+    `UPDATE sales SET
+       mpesa_checkout_request_id = $1,
+       mpesa_merchant_request_id = $2,
+       mpesa_phone = $3,
+       mpesa_result_code = NULL,
+       mpesa_result_desc = NULL
+     WHERE id = $4`,
+    [result.CheckoutRequestID, result.MerchantRequestID, normalizedPhone, sale.id]
+  );
+
+  res.json({
+    success: true,
+    checkout_request_id: result.CheckoutRequestID,
+    merchant_request_id: result.MerchantRequestID,
+    customer_message: result.CustomerMessage || 'Check your phone for the M-Pesa prompt.'
+  });
+}));
+
+// GET /api/payments/mpesa-status/:sale_id — poll for callback result
+router.get('/mpesa-status/:sale_id', authMiddleware, requireBranch, asyncHandler(async (req, res) => {
+  const saleRes = await db.query(
+    `SELECT id, branch_id, payment_status, mpesa_result_code, mpesa_result_desc,
+            mpesa_receipt, mpesa_paid_at, mpesa_checkout_request_id
+     FROM sales WHERE id = $1`,
+    [req.params.sale_id]
+  );
+  if (!saleRes.rows.length) {
+    throw new AppError(404, 'SALE_NOT_FOUND', 'Sale not found.');
+  }
+  const sale = saleRes.rows[0];
+
+  if (req.user.role !== 'admin') {
+    const userBranchId = getUserBranchId(req.user);
+    if (!userBranchId || Number(sale.branch_id) !== userBranchId) {
+      throw new AppError(403, 'FORBIDDEN_BRANCH', 'You can only check sales in your branch.');
+    }
+  }
+
+  const confirmed = !!sale.mpesa_receipt;
+  const failed = sale.mpesa_result_code !== null && sale.mpesa_result_code !== 0;
+  const pending = !confirmed && !failed && !!sale.mpesa_checkout_request_id;
+
+  res.json({
+    sale_id: sale.id,
+    payment_status: sale.payment_status,
+    confirmed,
+    failed,
+    pending,
+    mpesa_result_code: sale.mpesa_result_code,
+    mpesa_result_desc: sale.mpesa_result_desc,
+    mpesa_receipt: sale.mpesa_receipt,
+    mpesa_paid_at: sale.mpesa_paid_at
+  });
 }));
 
 module.exports = router;

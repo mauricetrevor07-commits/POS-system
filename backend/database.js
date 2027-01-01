@@ -222,6 +222,30 @@ async function init() {
   // Fallback migration for existing tables
   try { await query("ALTER TABLE sales ADD COLUMN IF NOT EXISTS idempotency_key TEXT UNIQUE"); } catch (_) {}
 
+    // ── M-Pesa Daraja columns ──
+  const mpesaCols = [
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_checkout_request_id TEXT",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_merchant_request_id TEXT",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_result_code INTEGER",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_result_desc TEXT",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_receipt TEXT",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_phone TEXT",
+    "ALTER TABLE sales ADD COLUMN IF NOT EXISTS mpesa_paid_at TIMESTAMPTZ"
+  ];
+  for (const sql of mpesaCols) {
+    try { await query(sql); } catch (e) { console.warn('M-Pesa column migration:', e.message); }
+  }
+
+  try {
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_mpesa_checkout
+      ON sales(mpesa_checkout_request_id)
+      WHERE mpesa_checkout_request_id IS NOT NULL
+    `);
+  } catch (err) {
+    console.warn('Could not create idx_sales_mpesa_checkout:', err.message);
+  }
+  
   // ── Sale Items ────────────────────────
   await query(`
     CREATE TABLE IF NOT EXISTS sale_items (

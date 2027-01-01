@@ -43,8 +43,44 @@ function loadConfig(env = process.env) {
     adminMasterKey,
     dbSslRejectUnauthorized,
     defaultWhatsapp: (env.DEFAULT_WHATSAPP || env.ADMIN_WHATSAPP_NUMBER || '+254722341025').trim(),
-    initialAdminPassword: env.INITIAL_ADMIN_PASSWORD || null
+    initialAdminPassword: env.INITIAL_ADMIN_PASSWORD || null,
+    darajaEnv,
+    darajaConsumerKey,
+    darajaConsumerSecret,
+    darajaPasskey,
+    darajaShortcode,
+    darajaCallbackBaseUrl,
+    darajaCallbackSecret,
+    darajaConfigured,
   });
+
+    // ── Daraja (M-Pesa) ──
+  const darajaEnv = (env.DARAJA_ENV || 'sandbox').trim().toLowerCase();
+  if (!['sandbox', 'production'].includes(darajaEnv)) {
+    throw new Error('DARAJA_ENV must be "sandbox" or "production".');
+  }
+
+  const darajaConsumerKey = (env.DARAJA_CONSUMER_KEY || '').trim() || null;
+  const darajaConsumerSecret = (env.DARAJA_CONSUMER_SECRET || '').trim() || null;
+  const darajaPasskey = (env.DARAJA_PASSKEY || '').trim() || null;
+  const darajaShortcode = (env.DARAJA_SHORTCODE || '').trim() || null;
+  const darajaCallbackBaseUrl = (env.DARAJA_CALLBACK_BASE_URL || '').trim().replace(/\/+$/, '') || null;
+  const darajaCallbackSecret = (env.DARAJA_CALLBACK_SECRET || '').trim() || null;
+
+  const darajaConfigured = !!(
+    darajaConsumerKey && darajaConsumerSecret && darajaPasskey &&
+    darajaShortcode && darajaCallbackBaseUrl
+  );
+
+  if (darajaEnv === 'production' && !darajaConfigured) {
+    throw new Error(
+      'DARAJA_ENV=production requires DARAJA_CONSUMER_KEY, DARAJA_CONSUMER_SECRET, ' +
+      'DARAJA_PASSKEY, DARAJA_SHORTCODE, and DARAJA_CALLBACK_BASE_URL.'
+    );
+  }
+  if (darajaEnv === 'production' && !darajaCallbackSecret) {
+    throw new Error('DARAJA_CALLBACK_SECRET is required when DARAJA_ENV=production.');
+  }
 }
 
 const config = loadConfig();

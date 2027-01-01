@@ -56,6 +56,12 @@ app.get('/api/health', async (req, res) => {
 
 // Device enrollment stays before deviceGate
 app.use('/api/devices', deviceRoutes);
+// M-Pesa callback MUST be mounted before deviceGate — Safaricom doesn't send
+// our device cookie, so it would otherwise get a 403 and retry forever.
+const mpesaCallback = require('./src/modules/payments/mpesa-callback');
+app.post('/api/payments/mpesa-callback', mpesaCallback);
+
+app.use('/api', deviceGate);
 app.use('/api', deviceGate);
 
 app.use(asyncHandler(async (req, res, next) => {
