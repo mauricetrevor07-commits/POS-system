@@ -33,28 +33,7 @@ function loadConfig(env = process.env) {
   const adminMasterKey = env.ADMIN_MASTER_KEY ? env.ADMIN_MASTER_KEY.trim() : null;
   const dbSslRejectUnauthorized = env.DB_SSL_REJECT_UNAUTHORIZED !== 'false';
 
-  return Object.freeze({
-    nodeEnv,
-    isProduction,
-    port: portRaw,
-    databaseUrl,
-    jwtSecret,
-    vatRate: vatRaw,
-    adminMasterKey,
-    dbSslRejectUnauthorized,
-    defaultWhatsapp: (env.DEFAULT_WHATSAPP || env.ADMIN_WHATSAPP_NUMBER || '+254722341025').trim(),
-    initialAdminPassword: env.INITIAL_ADMIN_PASSWORD || null,
-    darajaEnv,
-    darajaConsumerKey,
-    darajaConsumerSecret,
-    darajaPasskey,
-    darajaShortcode,
-    darajaCallbackBaseUrl,
-    darajaCallbackSecret,
-    darajaConfigured,
-  });
-
-    // ── Daraja (M-Pesa) ──
+  // ── Daraja (M-Pesa) — declared BEFORE the return so they're in scope ──
   const darajaEnv = (env.DARAJA_ENV || 'sandbox').trim().toLowerCase();
   if (!['sandbox', 'production'].includes(darajaEnv)) {
     throw new Error('DARAJA_ENV must be "sandbox" or "production".');
@@ -64,7 +43,8 @@ function loadConfig(env = process.env) {
   const darajaConsumerSecret = (env.DARAJA_CONSUMER_SECRET || '').trim() || null;
   const darajaPasskey = (env.DARAJA_PASSKEY || '').trim() || null;
   const darajaShortcode = (env.DARAJA_SHORTCODE || '').trim() || null;
-  const darajaCallbackBaseUrl = (env.DARAJA_CALLBACK_BASE_URL || '').trim().replace(/\/+$/, '') || null;
+  const darajaCallbackBaseUrl =
+    (env.DARAJA_CALLBACK_BASE_URL || '').trim().replace(/\/+$/, '') || null;
   const darajaCallbackSecret = (env.DARAJA_CALLBACK_SECRET || '').trim() || null;
 
   const darajaConfigured = !!(
@@ -81,6 +61,29 @@ function loadConfig(env = process.env) {
   if (darajaEnv === 'production' && !darajaCallbackSecret) {
     throw new Error('DARAJA_CALLBACK_SECRET is required when DARAJA_ENV=production.');
   }
+
+  // ── Return — every variable above is now declared & in scope ──
+  return Object.freeze({
+    nodeEnv,
+    isProduction,
+    port: portRaw,
+    databaseUrl,
+    jwtSecret,
+    vatRate: vatRaw,
+    adminMasterKey,
+    dbSslRejectUnauthorized,
+    defaultWhatsapp: (env.DEFAULT_WHATSAPP || env.ADMIN_WHATSAPP_NUMBER || '+254722341025').trim(),
+    initialAdminPassword: env.INITIAL_ADMIN_PASSWORD || null,
+
+    darajaEnv,
+    darajaConsumerKey,
+    darajaConsumerSecret,
+    darajaPasskey,
+    darajaShortcode,
+    darajaCallbackBaseUrl,
+    darajaCallbackSecret,
+    darajaConfigured
+  });
 }
 
 const config = loadConfig();
