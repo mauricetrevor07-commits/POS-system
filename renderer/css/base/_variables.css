@@ -1,47 +1,49 @@
 /* =========================================
    1. DESIGN TOKENS (Variables)
+   Autopak Red & Black Theme
    ========================================= */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  /* 
-    COLORS: 
-    We are moving away from default AI colors (like Tailwind's Indigo). 
-    For a POS, a deep Teal (Primary) conveys trust and money, 
-    while warm Stone/Greys reduce eye strain during long shifts.
-  */
-  --primary: #0f766e; 
-  --primary-hover: #115e59;
-  --accent: #d97706; /* Amber for warnings/checkouts */
-  --success: #095123;
-  --danger: #911414;
-  
-  /* Backgrounds & Surfaces */
-  --bg-body: #f5f5f4; /* Warm off-white, not harsh pure white */
-  --bg-surface: #ffffff; /* Cards and modals sit on top */
-  
-  /* Typography Colors */
-  --text-main: #1c1917; /* Stone-900, softer than pure black */
-  --text-muted: #78716c; /* Stone-500 for secondary text */
-  --border: #e7e5e4; /* Stone-200 for subtle separators */
-  
-  /* 
-    SPACING & RADIUS:
-    POS systems shouldn't be overly bubbly. 6px-10px feels professional.
-  */
+  /* Brand — Red */
+  --primary: #c8102e;
+  --primary-hover: #a30d25;
+  --primary-soft: rgba(200, 16, 46, 0.10);
+
+  /* Semantic */
+  --accent: #d97706;   /* warnings / pending */
+  --success: #15803d;
+  /* Deep maroon — intentionally distinct from primary red */
+  --danger: #7f1d1d;
+  --danger-hover: #651717;
+
+  /* Light work surface (keeps readability in daylight) */
+  --bg-body: #f4f4f5;
+  --bg-surface: #ffffff;
+
+  --text-main: #18181b;
+  --text-muted: #52525b;
+  --border: #e4e4e7;
+
+  /* Black chrome: sidebar, mobile menu, login brand panel */
+  --chrome-bg: #0b0b0d;
+  --chrome-bg-elevated: #17171a;
+  --chrome-border: rgba(255, 255, 255, 0.12);
+  --chrome-text: #f4f4f5;
+  --chrome-text-muted: #a1a1aa;
+  --chrome-hover: rgba(255, 255, 255, 0.08);
+  --chrome-danger: #fca5a5;
+
+  /* Spacing & radius */
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
-  
-  /* 
-    SHADOWS:
-    Layered, soft shadows instead of harsh black lines.
-  */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
-  
+
+  /* Shadows */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+
   /* Layout */
   --sidebar-width: 260px;
 }
-

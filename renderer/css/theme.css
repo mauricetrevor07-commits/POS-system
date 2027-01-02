@@ -1,0 +1,132 @@
+/* =========================================
+   Autopak Red & Black theme overrides
+   Tokens live in base/_variables.css.
+   This file themes dark chrome + login brand panel.
+   ========================================= */
+
+/* ---------- Sidebar / black chrome ---------- */
+.sidebar {
+  background: var(--chrome-bg) !important;
+  color: var(--chrome-text);
+  border-right: 1px solid var(--chrome-border) !important;
+}
+
+.sidebar-header {
+  border-bottom: 1px solid var(--chrome-border) !important;
+}
+
+.sidebar-header h2,
+.sidebar .sidebar-header h2 {
+  color: var(--chrome-text) !important;
+}
+
+.sidebar .sidebar-header .badge,
+.sidebar .badge-neutral {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: var(--chrome-text) !important;
+  border: 1px solid var(--chrome-border) !important;
+}
+
+.sidebar .nav-item a {
+  color: var(--chrome-text-muted) !important;
+  border-radius: 8px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sidebar .nav-item a:hover {
+  background: var(--chrome-hover) !important;
+  color: var(--chrome-text) !important;
+}
+
+.sidebar .nav-item a.active {
+  background: var(--primary) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 12px rgba(200, 16, 46, 0.28);
+}
+
+.sidebar .nav-item a.active i {
+  color: #fff !important;
+}
+
+/* User card (app.js sets inline light border + avatar background) */
+.sidebar .user-profile-card {
+  border-bottom-color: var(--chrome-border) !important;
+}
+
+.sidebar .user-name {
+  color: var(--chrome-text) !important;
+}
+
+.sidebar .user-role {
+  color: var(--chrome-text-muted) !important;
+}
+
+.sidebar .user-avatar {
+  background: var(--chrome-bg-elevated) !important;
+  color: var(--chrome-text) !important;
+  border: 1px solid var(--primary) !important;
+}
+
+/* Logout: app.js inline color: var(--danger) would be dark on black */
+.sidebar #logoutBtn {
+  color: var(--chrome-danger) !important;
+}
+
+.sidebar #logoutBtn:hover {
+  background: rgba(200, 16, 46, 0.18) !important;
+  color: #fff !important;
+}
+
+/* Sidebar alert badges */
+.sidebar .badge-danger {
+  background: #ef4444 !important;
+  color: #fff !important;
+}
+
+.sidebar .badge-success {
+  background: #22c55e !important;
+  color: #052e16 !important;
+}
+
+/* Mobile chrome */
+.hamburger {
+  background: var(--chrome-bg) !important;
+  color: var(--chrome-text) !important;
+  border: 1px solid var(--chrome-border) !important;
+}
+
+.sidebar-backdrop {
+  background: rgba(0, 0, 0, 0.55) !important;
+}
+
+/* ---------- Login: black/red brand panel, light form panel ---------- */
+.login-brand-panel {
+  background:
+    radial-gradient(120% 100% at 0% 0%, rgba(200, 16, 46, 0.38) 0%, transparent 55%),
+    linear-gradient(160deg, #111113 0%, #0b0b0d 55%, #3b0a12 100%) !important;
+}
+
+.brand-overlay {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.55)) !important;
+}
+
+.login-brand-panel .brand-content h1,
+.login-brand-panel h1 {
+  color: #fff !important;
+}
+
+.login-form-panel {
+  background: var(--bg-body) !important;
+}
+
+.login-form-container {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+
+.login-form-panel a {
+  color: var(--primary) !important;
+}
+
+/* Printing/receipts are not themed here — print.js keeps black on white. */
