@@ -105,7 +105,7 @@ function buildSidebar() {
       </div>
       <div class="user-info">
         <span class="user-name">${escapeHTML(currentUser?.name || currentUser?.username || 'User')}</span>
-        <span class="user-role">${isAdmin ? 'Admin' : (currentUser.role === 'cashier' ? 'Cashier' : 'Staff')} &bull; ${escapeHTML(currentBranch?.name || 'Main Branch')}</span>
+        <span class="user-role">${isAdmin ? 'Admin' : 'Staff'}</span>
       </div>
     </li>
   `;

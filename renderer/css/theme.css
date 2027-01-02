@@ -129,4 +129,57 @@
   color: var(--primary) !important;
 }
 
+/* ---------- Sidebar header + profile spacing cleanup ---------- */
+.sidebar-header {
+  padding: 16px 18px 14px !important;
+  display: flex;
+  align-items: center;
+  min-height: 0 !important;
+}
+
+.sidebar-header h2 {
+  margin: 0 !important;
+  line-height: 1.2 !important;
+}
+
+.sidebar-header #branchBadge {
+  white-space: normal;
+  line-height: 1.25;
+  font-size: 0.78rem;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--chrome-text) !important;
+  border: 1px solid var(--chrome-border) !important;
+  text-align: left;
+  max-width: 100%;
+}
+
+/* Reduce gap between header, profile card, and nav */
+.sidebar .user-profile-card {
+  margin: 0 12px 12px 12px !important;
+  padding: 12px 12px 14px !important;
+  border-bottom: 1px solid var(--chrome-border) !important;
+}
+
+.sidebar .user-profile-card .user-avatar {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+}
+
+.sidebar .user-profile-card .user-name {
+  font-size: 0.92rem;
+  line-height: 1.2;
+}
+
+.sidebar .user-profile-card .user-role {
+  font-size: 0.76rem;
+  letter-spacing: 0.03em;
+}
+
+.sidebar-nav {
+  padding-top: 4px !important;
+}
+
 /* Printing/receipts are not themed here — print.js keeps black on white. */
