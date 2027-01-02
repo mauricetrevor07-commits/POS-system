@@ -46,31 +46,7 @@ router.get('/credit-alerts', authMiddleware, adminOnly, asyncHandler(async (req,
 }));
 
 // POST /api/payments/mpesa-stk-demo (disabled in production)
-router.post('/mpesa-stk-demo', authMiddleware, (req, res) => {
-  if (config.isProduction) {
-    return res.status(404).json({ error: 'Demo M-Pesa endpoint is disabled in production.', code: 'ENDPOINT_DISABLED' });
-  }
 
-  const { phone, amount } = req.body || {};
-  if (typeof phone !== 'string' || !phone.trim()) {
-    throw new AppError(400, 'INVALID_INPUT', 'Customer phone number and M-Pesa amount are required.');
-  }
-  const parsedAmount = parsePositiveNumber(amount, 'amount');
-
-  const mockCheckoutId = 'ws_CO_' + Date.now();
-  const mockReceipt = 'S' + Math.random().toString(36).substring(2, 10).toUpperCase();
-
-  res.json({
-    success: true,
-    mode: 'MPESA DEMO',
-    MerchantRequestID: '29115-34620562-1',
-    CheckoutRequestID: mockCheckoutId,
-    ResponseCode: '0',
-    ResponseDescription: 'Success. Request accepted for processing',
-    CustomerMessage: `STK prompt for KES ${parsedAmount.toFixed(2)} sent to ${phone.trim()}.`,
-    simulated_receipt: mockReceipt
-  });
-});
 
 // PUT /api/payments/:id/approve
 router.put('/:id/approve', authMiddleware, requireRole('admin', 'cashier'), asyncHandler(async (req, res) => {

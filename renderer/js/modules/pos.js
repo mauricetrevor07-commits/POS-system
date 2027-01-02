@@ -309,187 +309,298 @@ const POS = {
   },
 
   openCheckoutModal() {
-    if (this.cart.length === 0) return Utils.toast('Cart is empty.', 'warning');
+  if (this.cart.length === 0) return Utils.toast('Cart is empty.', 'warning');
 
-    const subtotal = this.cart.reduce((s, i) => s + i.price * i.quantity, 0);
-    const vatAmount = Math.round(subtotal * 0.16 * 100) / 100;
-    const total = Math.round((subtotal + vatAmount) * 100) / 100;
+  const subtotal = this.cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const vatAmount = Math.round(subtotal * 0.16 * 100) / 100;
+  const total = Math.round((subtotal + vatAmount) * 100) / 100;
 
-    const { close } = Utils.showModal({
-      title: '<i class="bi bi-receipt-cutoff"></i> Submit Sales Order',
-      content: `
-        <div style="background:var(--bg-body); padding:12px 14px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
-          <div>
-            <div style="font-size:0.8rem; color:var(--text-muted);">Order Total (Incl. 16% VAT)</div>
-            <div style="font-size:0.85rem;">Sub: KES ${Utils.formatCurrency(subtotal)} + VAT: KES ${Utils.formatCurrency(vatAmount)}</div>
-          </div>
-          <div style="font-size:1.5rem; font-weight:800; color:var(--primary);">KES ${Utils.formatCurrency(total)}</div>
+  // Modal state
+  let createdSale = null;      // populated after sale creation
+  let pollInterval = null;     // cleared on success/failure/timeout
+  let isSubmitting = false;    // guard against double-clicks
+
+  const { close } = Utils.showModal({
+    title: '<i class="bi bi-receipt-cutoff"></i> Submit Sales Order',
+    content: `
+      <div style="background:var(--bg-body); padding:12px 14px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-size:0.8rem; color:var(--text-muted);">Order Total (Incl. 16% VAT)</div>
+          <div style="font-size:0.85rem;">Sub: KES ${Utils.formatCurrency(subtotal)} + VAT: KES ${Utils.formatCurrency(vatAmount)}</div>
         </div>
+        <div style="font-size:1.5rem; font-weight:800; color:var(--primary);">KES ${Utils.formatCurrency(total)}</div>
+      </div>
 
-        <div class="form-group" style="margin-bottom:12px;">
-          <label class="form-label">Intended Payment Method</label>
-          <select id="modalPayMethod" class="form-control">
-            <option value="cash">Cash (Pay at Cashier)</option>
-            <option value="mobile_money">M-Pesa (STK Push / Till)</option>
-            <option value="split">Split Payment (Cash + M-Pesa)</option>
-            <option value="credit">Credit (Approved Account)</option>
-          </select>
+      <div class="form-group" style="margin-bottom:12px;">
+        <label class="form-label">Payment Method</label>
+        <select id="modalPayMethod" class="form-control">
+          <option value="cash">Cash (Pay at Cashier)</option>
+          <option value="mobile_money">M-Pesa (STK Push)</option>
+          <option value="split">Split Payment (Cash + M-Pesa)</option>
+          <option value="credit">Credit (Approved Account)</option>
+        </select>
+      </div>
+
+      <div id="splitAmountsBox" style="display:none; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">Cash Portion (KES)</label>
+          <input type="number" id="modalCashPortion" class="form-control" min="0" step="any" placeholder="0.00" />
         </div>
-
-        <div id="splitAmountsBox" style="display:none; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
-          <div class="form-group" style="margin-bottom:0;">
-            <label class="form-label">Cash Portion (KES)</label>
-            <input type="number" id="modalCashPortion" class="form-control" min="0" step="any" placeholder="0.00" />
-          </div>
-          <div class="form-group" style="margin-bottom:0;">
-            <label class="form-label">M-Pesa Portion (KES)</label>
-            <input type="number" id="modalMpesaPortion" class="form-control" min="0" step="any" placeholder="0.00" />
-          </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">M-Pesa Portion (KES)</label>
+          <input type="number" id="modalMpesaPortion" class="form-control" min="0" step="any" placeholder="0.00" />
         </div>
+      </div>
 
-        <div id="mpesaStkSection" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; padding:10px 12px; border-radius:8px; margin-bottom:12px;">
-          <div style="font-size:0.8rem; font-weight:700; color:#166534; margin-bottom:6px;">
-            <i class="bi bi-phone"></i> M-Pesa Daraja STK Push (Demo Preview)
-          </div>
-          <div style="display:flex; gap:8px; margin-bottom:8px;">
-            <input type="tel" id="stkPhoneInput" class="form-control" placeholder="07XX XXX XXX" style="flex:1;" />
-            <button type="button" id="btnSendStkDemo" class="btn btn-success btn-sm">Prompt Customer</button>
-          </div>
-          <div id="stkDemoStatus" style="font-size:0.78rem; color:#166534;"></div>
-        </div>
+      <div id="mpesaPhoneSection" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; padding:10px 12px; border-radius:8px; margin-bottom:12px;">
+        <label class="form-label" style="font-size:0.8rem; font-weight:700; color:#166534; margin-bottom:6px;">
+          <i class="bi bi-phone"></i> Customer M-Pesa Phone
+        </label>
+        <input type="tel" id="stkPhoneInput" class="form-control" placeholder="07XX XXX XXX or 2547XXXXXXXX" />
+        <div id="stkStatusMessage" style="font-size:0.78rem; color:#166534; margin-top:8px;"></div>
+      </div>
 
-        <p style="font-size:0.8rem; color:var(--text-muted); margin:0;">
-          Submitting will print the <strong>Packing Slip</strong> &amp; <strong>Sales Order</strong> and send this order to <strong>Pending Orders</strong> for cashier payment confirmation.
-        </p>
-      `,
-      footer: `
-        <button class="btn btn-secondary" id="btnCancelOrderModal">Cancel</button>
-        <button class="btn btn-primary" id="btnConfirmSubmitOrder">
-          <i class="bi bi-printer"></i> Submit &amp; Print Order Slips
-        </button>
-      `
-    });
+      <p style="font-size:0.8rem; color:var(--text-muted); margin:0;">
+        Submitting will print the <strong>Packing Slip</strong> &amp; <strong>Sales Order</strong> and send this order to <strong>Pending Orders</strong> for cashier payment confirmation.
+      </p>
+    `,
+    footer: `
+      <button class="btn btn-secondary" id="btnCancelOrderModal">Cancel</button>
+      <button class="btn btn-primary" id="btnConfirmSubmitOrder">
+        <i class="bi bi-printer"></i> Submit &amp; Print Order Slips
+      </button>
+    `
+  });
 
-    const methodSelect = document.getElementById('modalPayMethod');
-    const splitBox = document.getElementById('splitAmountsBox');
-    const stkBox = document.getElementById('mpesaStkSection');
-    const cashInp = document.getElementById('modalCashPortion');
-    const mpesaInp = document.getElementById('modalMpesaPortion');
-    let autoMpesaRef = null;
-    let stkConfirmed = false;
-    let stkInProgress = false;
+  const methodSelect = document.getElementById('modalPayMethod');
+  const splitBox = document.getElementById('splitAmountsBox');
+  const mpesaBox = document.getElementById('mpesaPhoneSection');
+  const cashInp = document.getElementById('modalCashPortion');
+  const mpesaInp = document.getElementById('modalMpesaPortion');
+  const phoneInp = document.getElementById('stkPhoneInput');
+  const statusEl = document.getElementById('stkStatusMessage');
+  const submitBtn = document.getElementById('btnConfirmSubmitOrder');
 
-    methodSelect.addEventListener('change', () => {
-      const m = methodSelect.value;
-      splitBox.style.display = m === 'split' ? 'grid' : 'none';
-      stkBox.style.display = (m === 'mobile_money' || m === 'split') ? 'block' : 'none';
-      stkConfirmed = false;
-      if (m === 'split') {
-        cashInp.value = '';
-        mpesaInp.value = total;
+  const cleanup = () => {
+    if (pollInterval) {
+      clearInterval(pollInterval);
+      pollInterval = null;
+    }
+  };
+
+  // Cancel button — cleanup poller, close modal
+  document.getElementById('btnCancelOrderModal').addEventListener('click', () => {
+    if (isSubmitting) {
+      if (!confirm('A sale is in progress. Close anyway? The sale will remain pending in Pending Orders.')) {
+        return;
       }
-    });
+    }
+    cleanup();
+    close();
+  });
 
-    // Cash -> auto-calculates M-Pesa
-    cashInp.addEventListener('input', () => {
-      const c = Math.min(total, Math.max(0, parseFloat(cashInp.value) || 0));
-      mpesaInp.value = Math.max(0, Math.round((total - c) * 100) / 100);
-    });
+  methodSelect.addEventListener('change', () => {
+    const m = methodSelect.value;
+    splitBox.style.display = m === 'split' ? 'grid' : 'none';
+    mpesaBox.style.display = (m === 'mobile_money' || m === 'split') ? 'block' : 'none';
 
-    // M-Pesa -> auto-calculates Cash (vice versa)
-    mpesaInp.addEventListener('input', () => {
-      const m = Math.min(total, Math.max(0, parseFloat(mpesaInp.value) || 0));
-      cashInp.value = Math.max(0, Math.round((total - m) * 100) / 100);
-    });
+    if (m === 'cash') {
+      cashInp.value = total;
+      mpesaInp.value = 0;
+    } else if (m === 'mobile_money') {
+      cashInp.value = 0;
+      mpesaInp.value = total;
+    } else if (m === 'split') {
+      cashInp.value = '';
+      mpesaInp.value = total;
+    }
+  });
 
-    document.getElementById('btnSendStkDemo')?.addEventListener('click', async (e) => {
-      const btn = e.target;
-      const phone = document.getElementById('stkPhoneInput').value.trim();
-      const stkAmount = methodSelect.value === 'split' ? (parseFloat(mpesaInp.value) || 0) : total;
-      if (!phone) return Utils.toast('Enter customer phone number first', 'warning');
+  // Split — cash ↔ M-Pesa auto-calc
+  cashInp.addEventListener('input', () => {
+    const c = Math.min(total, Math.max(0, parseFloat(cashInp.value) || 0));
+    mpesaInp.value = Math.max(0, Math.round((total - c) * 100) / 100);
+  });
+  mpesaInp.addEventListener('input', () => {
+    const m = Math.min(total, Math.max(0, parseFloat(mpesaInp.value) || 0));
+    cashInp.value = Math.max(0, Math.round((total - m) * 100) / 100);
+  });
 
-      stkInProgress = true;
-      stkConfirmed = false;
-      btn.disabled = true;
-      btn.textContent = 'Sending STK...';
-      try {
-        const res = await DB._fetch('/api/payments/mpesa-stk-demo', {
-          method: 'POST',
-          body: JSON.stringify({ phone, amount: stkAmount })
-        });
-        autoMpesaRef = res.simulated_receipt;
-        stkConfirmed = true;
-        const statusEl = document.getElementById('stkDemoStatus');
-        if (statusEl) statusEl.textContent = `Prompt completed (Ref: ${autoMpesaRef})`;
-        Utils.toast(res.CustomerMessage, 'success');
-      } catch (err) {
-        stkConfirmed = false;
-        Utils.toast(err.message, 'danger');
-      } finally {
-        stkInProgress = false;
-        btn.disabled = false;
-        btn.textContent = 'Prompt Customer';
-      }
-    });
-
-    document.getElementById('btnCancelOrderModal').addEventListener('click', close);
-
-    document.getElementById('btnConfirmSubmitOrder').addEventListener('click', async (e) => {
-      const btn = e.target;
-      const method = methodSelect.value;
-      if (method === 'mobile_money' || method === 'split') {
-        if (stkInProgress) {
-          return Utils.toast('M-Pesa prompt is still in progress. Please wait.', 'warning');
+  // Helper: poll M-Pesa status every 3 seconds until confirmed / failed / timeout / modal closed
+  function pollStatus(saleId, maxMs) {
+    return new Promise((resolve) => {
+      const startTime = Date.now();
+      pollInterval = setInterval(async () => {
+        // Modal closed by user → stop silently
+        if (!document.getElementById('modalPayMethod')) {
+          cleanup();
+          resolve({ aborted: true });
+          return;
         }
-        if (!stkConfirmed) {
-          return Utils.toast('Complete the M-Pesa prompt before submitting & printing.', 'warning');
+        // Timeout
+        if (Date.now() - startTime > maxMs) {
+          cleanup();
+          resolve({ timeout: true });
+          return;
         }
+        try {
+          const data = await DB._fetch(`/api/payments/mpesa-status/${saleId}`);
+          if (data.confirmed) {
+            cleanup();
+            resolve({ confirmed: true, mpesa_receipt: data.mpesa_receipt });
+          } else if (data.failed) {
+            cleanup();
+            resolve({ failed: true, desc: data.mpesa_result_desc || 'Payment failed' });
+          }
+          // Still pending — keep polling
+        } catch (err) {
+          // Transient error — keep polling (dashboard might be slow)
+          console.warn('[stk poll] error:', err);
+        }
+      }, 3000);
+    });
+  }
+
+  // Trigger STK push for an existing sale
+  async function triggerStk(saleId, phone) {
+    return DB._fetch('/api/payments/mpesa-stk', {
+      method: 'POST',
+      body: JSON.stringify({ sale_id: saleId, phone })
+    });
+  }
+
+  // Main submit handler
+  submitBtn.addEventListener('click', async () => {
+    if (isSubmitting) return;
+    isSubmitting = true;
+
+    const method = methodSelect.value;
+    const phone = phoneInp?.value.trim();
+
+    // Validate phone for M-Pesa methods
+    if (method === 'mobile_money' || method === 'split') {
+      if (!phone) {
+        isSubmitting = false;
+        return Utils.toast('Enter the customer M-Pesa phone number', 'warning');
       }
+    }
 
-      let cash_amount = 0;
-      let mpesa_amount = 0;
+    const cash_amount = method === 'cash' ? total
+      : method === 'mobile_money' ? 0
+      : method === 'credit' ? 0
+      : (parseFloat(cashInp.value) || 0);
 
-      if (method === 'cash') cash_amount = total;
-      else if (method === 'mobile_money') mpesa_amount = total;
-      else if (method === 'split') {
-        cash_amount = parseFloat(cashInp.value) || 0;
-        mpesa_amount = parseFloat(mpesaInp.value) || 0;
-      }
+    const mpesa_amount = method === 'mobile_money' ? total
+      : method === 'split' ? (parseFloat(mpesaInp.value) || 0)
+      : 0;
 
-      const payment_reference = autoMpesaRef || null;
-      const idempotencyKey = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+    if (method === 'split' && (cash_amount + mpesa_amount + 0.01) < total) {
+      isSubmitting = false;
+      return Utils.toast('Split amounts do not add up to the total.', 'warning');
+    }
 
-      btn.disabled = true;
-      btn.innerHTML = '<span class="spinner"></span> Submitting...';
+    const originalBtnHTML = submitBtn.innerHTML;
+    submitBtn.disabled = true;
 
-      try {
-        const sale = await DB._fetch('/api/sales', {
+    try {
+      // STEP 1: create sale (if not already created)
+      if (!createdSale) {
+        submitBtn.innerHTML = '<span class="spinner"></span> Creating order...';
+        const idempotencyKey = (crypto.randomUUID && crypto.randomUUID()) ||
+          Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+        createdSale = await DB._fetch('/api/sales', {
           method: 'POST',
           body: JSON.stringify({
             idempotency_key: idempotencyKey,
             items: this.cart.map(i => ({ productId: i.productId, quantity: i.quantity })),
             paymentMethod: method,
-            payment_reference,
             cash_amount,
             mpesa_amount,
-            customer_id: this.selectedCustomer || null,
-            vat_rate: 0.16
+            customer_id: this.selectedCustomer || null
           })
         });
 
+        // If the sale already existed (idempotent retry) and it's not ours, treat as fresh — but the
+        // response shape from /api/sales on idempotent hit is `{ success, message, id }`, not a full
+        // sale object. That path only fires on double-click, which isSubmitting guards against.
+      }
+
+      // STEP 2: for M-Pesa payments, trigger STK and poll
+      if (method === 'mobile_money' || (method === 'split' && mpesa_amount > 0)) {
+        submitBtn.innerHTML = '<span class="spinner"></span> Sending M-Pesa prompt...';
+        statusEl.textContent = 'Sending prompt to ' + phone + '...';
+
+        let stk;
+        try {
+          stk = await triggerStk(createdSale.id, phone);
+        } catch (stkErr) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalBtnHTML;
+          statusEl.textContent = `Failed to send prompt: ${stkErr.message}`;
+          Utils.toast(`M-Pesa prompt failed: ${stkErr.message}`, 'danger');
+          isSubmitting = false;
+          return;
+        }
+
+        submitBtn.innerHTML = '<span class="spinner"></span> Waiting for PIN...';
+        statusEl.textContent = 'Prompt sent. Ask the customer to enter their M-Pesa PIN.';
+
+        const result = await pollStatus(createdSale.id, 90000);
+
+        if (result.aborted) {
+          // User closed modal — sale is in Pending Orders, done
+          isSubmitting = false;
+          return;
+        }
+
+        if (result.confirmed) {
+          cleanup();
+          close();
+          this.cart = [];
+          this.updateCartDisplay();
+          Utils.toast(`M-Pesa received. Receipt: ${result.mpesa_receipt}. Order sent to Pending Orders for approval.`, 'success');
+          PrintDocs.printOrderSlips(createdSale);
+          isSubmitting = false;
+          return;
+        }
+
+        if (result.failed) {
+          statusEl.textContent = `Failed: ${result.desc}. You can retry or cancel.`;
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Retry M-Pesa Prompt';
+          Utils.toast(`M-Pesa failed: ${result.desc}`, 'warning');
+          isSubmitting = false;
+          return;
+        }
+
+        if (result.timeout) {
+          statusEl.textContent = 'Prompt timed out. The customer may not have received or entered the PIN. You can retry or cancel.';
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Retry M-Pesa Prompt';
+          Utils.toast('M-Pesa prompt timed out. Retry if the customer still wants to pay.', 'warning');
+          isSubmitting = false;
+          return;
+        }
+      } else {
+        // Cash or credit — sale is done, no STK needed
+        cleanup();
         close();
         this.cart = [];
         this.updateCartDisplay();
-        Utils.toast(`Order #${sale.id.slice(0, 8).toUpperCase()} sent to Cashier!`, 'success');
-
-        PrintDocs.printOrderSlips(sale);
-      } catch (err) {
-        Utils.toast(err.message || 'Failed to submit order', 'danger');
-        btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-printer"></i> Submit & Print Order Slips';
+        Utils.toast(`Order #${createdSale.id.slice(0, 8).toUpperCase()} sent to Cashier!`, 'success');
+        PrintDocs.printOrderSlips(createdSale);
+        isSubmitting = false;
+        return;
       }
-    });
-  },
+    } catch (err) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = originalBtnHTML;
+      Utils.toast(err.message || 'Failed to submit order', 'danger');
+      isSubmitting = false;
+    }
+  });
+},
 
   toggleMobileCart() {
     const cart = document.querySelector('.pos-cart');
