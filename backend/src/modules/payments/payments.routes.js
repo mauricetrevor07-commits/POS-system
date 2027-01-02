@@ -5,7 +5,7 @@ const { config } = require('../../config');
 const { authMiddleware, requireRole, adminOnly, requireBranch, getUserBranchId } = require('../../../middleware/auth');
 const { asyncHandler, AppError } = require('../../../middleware/errorHandler');
 const { parsePositiveNumber, parseNonNegativeNumber } = require('../../platform/validation');
-const darajaservice = require('./daraja.service');
+const darajaService = require('./daraja.service');
 
 // GET /api/payments/pending
 router.get('/pending', authMiddleware, requireRole('admin', 'cashier', 'staff'), requireBranch, asyncHandler(async (req, res) => {
